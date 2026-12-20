@@ -33,6 +33,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.24.7/babel.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.0/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 </head><body><div id="root"></div>
 <script type="text/babel">
 const SUPABASE_URL = 'https://yuuyykoucmfhqxfozmwx.supabase.co'
@@ -102,7 +103,41 @@ function stats(d, days, today) {
   return { eat, burn, base, target, i, week: base * 7, netWeek: days.reduce((a, x) => a + eat(x) - burn(x), 0) }
 }
 
-function Hoy({ d, days, today, act }) {
+// Productos de marca y supermercado: base abierta Open Food Facts (por nombre o por código de barras)
+function OFF({ load, onSaved }) {
+  const [q, setQ] = useState(''), [res, setRes] = useState([]), [msg, setMsg] = useState(''), [scan, setScan] = useState(false), [code, setCode] = useState('')
+  const F = 'code,product_name,brands,nutriments,serving_quantity'
+  const norm = p => { const n = p.nutriments || {}, k = n['energy-kcal_100g'] ?? (n['energy_100g'] != null ? n['energy_100g'] / 4.184 : null)
+    if (!p.product_name || k == null) return null
+    return { name: p.product_name + (p.brands ? ` (${p.brands.split(',')[0].trim()})` : ''), kcal_100g: Math.round(k), protein: +(+n.proteins_100g || 0).toFixed(1), carbs: +(+n.carbohydrates_100g || 0).toFixed(1), fat: +(+n.fat_100g || 0).toFixed(1), default_g: Math.round(+p.serving_quantity) || 100 } }
+  const find = async url => { const j = await (await fetch(url)).json(); return (j.products || []).map(norm).filter(Boolean) }
+  const search = async () => { if (!q.trim()) return; setMsg('Buscando…'); setRes([])
+    try { const u = `https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(q)}&search_simple=1&action=process&json=1&page_size=20&fields=${F}`
+      let l = await find(u + '&tagtype_0=countries&tag_contains_0=contains&tag_0=spain'); if (!l.length) l = await find(u)
+      setRes(l); setMsg(l.length ? '' : 'Sin resultados. Prueba con la marca (por ejemplo Hacendado), menos palabras, o escanea el código.') }
+    catch { setMsg('No se pudo conectar con Open Food Facts. Inténtalo de nuevo en un momento.') } }
+  const byCode = async c => { if (!/^\d{8,14}$/.test(c)) { setMsg('Eso no parece un código de barras de producto.'); return } setMsg('Buscando producto…')
+    try { const j = await (await fetch(`https://world.openfoodfacts.org/api/v2/product/${c}.json?fields=${F}`)).json(), x = j.status === 1 && j.product && norm(j.product)
+      if (x) { setRes([x]); setMsg('Producto encontrado.') } else { setRes([]); setMsg('Ese código no está en Open Food Facts o no tiene calorías. Añádelo a mano en "Nuevo alimento".') } }
+    catch { setMsg('No se pudo conectar con Open Food Facts. Inténtalo de nuevo en un momento.') } }
+  const save = async x => { const { error } = await sb.from('foods').insert(x)
+    if (error) setMsg('No se pudo guardar: ' + error.message); else { setMsg('Guardado: ' + x.name); setRes([]); await load(); onSaved && onSaved(x.name) } }
+  useEffect(() => { if (!scan) return; let sc
+    ;(async () => { try { sc = new Html5Qrcode('reader', { formatsToSupport: [Html5QrcodeSupportedFormats.EAN_13, Html5QrcodeSupportedFormats.EAN_8, Html5QrcodeSupportedFormats.UPC_A, Html5QrcodeSupportedFormats.UPC_E] })
+      await sc.start({ facingMode: 'environment' }, { fps: 10, qrbox: { width: 260, height: 140 } }, async t => { await sc.stop().catch(() => {}); setScan(false); byCode(t.trim()) }, () => {}) }
+      catch { setMsg('No se pudo abrir la cámara. Revisa el permiso del navegador o escribe el código a mano.'); setScan(false) } })()
+    return () => { try { sc && sc.isScanning && sc.stop().catch(() => {}) } catch { } } }, [scan])
+  return <div>
+    <div className="row"><input placeholder="Ej: batido proteínas chocolate Hacendado" value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => e.key === 'Enter' && search()} /><button onClick={search}>Buscar</button></div>
+    <div className="row"><button className="ghost" onClick={() => setScan(!scan)}>{scan ? 'Cerrar cámara' : 'Escanear código de barras'}</button>
+      <input inputMode="numeric" placeholder="o escribe el código" value={code} onChange={e => setCode(e.target.value)} style={{ maxWidth: 170 }} /><button className="ghost" onClick={() => code && byCode(code.trim())}>Buscar código</button></div>
+    {scan && <div id="reader" style={{ width: '100%' }} />}
+    {msg && <p className="muted" style={{ textAlign: 'left' }}>{msg}</p>}
+    {res.map((x, i) => <div className="row sp" key={i}><span>{x.name}<br /><small className="muted">{x.kcal_100g} kcal/100 g · P {x.protein} · HC {x.carbs} · G {x.fat}</small></span><button onClick={() => save(x)}>Guardar</button></div>)}
+    <p className="muted" style={{ textAlign: 'left' }}>Datos de Open Food Facts, una base colaborativa: revisa las calorías con la etiqueta.</p></div>
+}
+
+function Hoy({ d, days, today, act, load }) {
   const s = stats(d, days, today), e = s.eat(today), b = s.burn(today), left = s.target + b - e
   const pct = Math.min(100, Math.max(0, e / Math.max(1, s.target + b) * 100))
   const [q, setQ] = useState(''), [qty, setQty] = useState('1'), [u, setU] = useState('normal')
@@ -121,6 +156,7 @@ function Hoy({ d, days, today, act }) {
     <div className="card"><div className="row" style={{ justifyContent: 'center' }}><div className={'ring ' + (left < 0 ? 'over' : '')} style={{ '--p': pct }}><div><b>{left}</b><small>kcal restantes hoy</small></div></div></div>
       <div className="muted">Objetivo de hoy {s.target} kcal{s.target !== s.base ? ` (base ${s.base}, ajustado por tus días anteriores)` : ''} · comido {e} · entrenos −{b}</div></div>
     <h2>Añadir comida</h2>
+    <details className="card"><summary style={{ cursor: 'pointer' }}>Producto de marca o supermercado: buscar o escanear</summary><OFF load={load} onSaved={n => setQ(n)} /></details>
     <div className="row"><input list="fl" placeholder="Busca un alimento" value={q} onChange={x => setQ(x.target.value)} />
       <datalist id="fl">{d.foods.map(f => <option key={f.id} value={f.name} />)}</datalist></div>
     <div className="row"><input type="number" min="0" step="any" value={qty} onChange={x => setQty(x.target.value)} style={{ maxWidth: 80, flex: 'none' }} aria-label="Cantidad" />
@@ -150,13 +186,13 @@ function Semana({ d, days, today }) {
       <p className="muted">Línea discontinua = objetivo diario ({s.base} kcal)</p></div></>
 }
 
-function Alimentos({ d, act }) {
+function Alimentos({ d, act, load }) {
   const [qq, setQq] = useState('')
   const [f, setF] = useState({ name: '', kcal_100g: '', protein: '', carbs: '', fat: '', default_g: '' })
   const add = act(async () => { if (!f.name || !f.kcal_100g) return
     await sb.from('foods').insert(Object.fromEntries(Object.entries(f).map(([k, v]) => [k, k === 'name' ? v : +v || 0]))); setF({ name: '', kcal_100g: '', protein: '', carbs: '', fat: '', default_g: '' }) })
   const lbl = { name: 'Nombre', kcal_100g: 'kcal/100g', protein: 'Prot', carbs: 'HC', fat: 'Grasa', default_g: 'Ración g' }
-  return <><Hero sub={d.foods.length + " alimentos en tu base"} img="alimentos" /><div className="row"><input placeholder="Buscar alimento" value={qq} onChange={e => setQq(e.target.value)} /></div><div className="card"><div className="row">{Object.keys(lbl).map(k =>
+  return <><Hero sub={d.foods.length + " alimentos en tu base"} img="alimentos" /><div className="card"><b>Productos de marca y supermercado</b><OFF load={load} /></div><div className="row"><input placeholder="Buscar alimento" value={qq} onChange={e => setQq(e.target.value)} /></div><div className="card"><div className="row">{Object.keys(lbl).map(k =>
     <input key={k} placeholder={lbl[k]} value={f[k]} onChange={e => setF({ ...f, [k]: e.target.value })} />)}</div><button onClick={add}>Guardar alimento</button></div>
     {d.foods.filter(x => x.name.toLowerCase().includes(qq.toLowerCase())).slice(0, 80).map(x => <div className="row sp" key={x.id}><span>{x.name}</span><span className="muted">{x.kcal_100g} kcal/100g</span></div>)}</>
 }
