@@ -30,12 +30,20 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 .ic{display:block;margin:0 auto 2px}.tick{display:flex;gap:10px;align-items:center;padding:6px 0}.tick input{width:20px;height:20px;flex:none}.done{text-decoration:line-through;opacity:.5}
 .meter{height:10px;border-radius:6px;background:var(--track);overflow:hidden}.meter i{display:block;height:100%;background:var(--lid)}.meter i.over{background:var(--bad)}.meter i.good{background:var(--ok)}
 .tgt{position:absolute;border-top:3px solid var(--ink);opacity:.6}
+.menu{display:block;width:100%;text-align:left;background:var(--card);color:var(--ink);border:1px solid var(--line);border-left:5px solid var(--lid);cursor:pointer}
+.chips{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.grid img,.grid2 img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:10px;background:var(--track)}.grid button{width:100%;padding:6px;font-size:.8rem}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.24.7/babel.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.0/dist/umd/supabase.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<link rel="manifest" href="manifest.json"/><meta name="theme-color" content="#6c4bff"/>
+<link rel="apple-touch-icon" href="apple-touch-icon.png"/><meta name="apple-mobile-web-app-capable" content="yes"/><meta name="mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-title" content="TappER"/><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+<script>window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); window.__ip = e })
+if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}) })</script>
 </head><body><div id="root"></div>
 <script type="text/babel">
 const SUPABASE_URL = 'https://yuuyykoucmfhqxfozmwx.supabase.co'
@@ -44,10 +52,10 @@ const { useState, useEffect, useCallback } = React
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
 
 const ymd = d => d.toLocaleDateString('sv')
-const weekDays = () => { const t = new Date(), m = new Date(t); m.setDate(t.getDate() - ((t.getDay() + 6) % 7))
+const weekDays = (t = new Date()) => { const m = new Date(t); m.setDate(t.getDate() - ((t.getDay() + 6) % 7))
   return [...Array(7)].map((_, i) => { const x = new Date(m); x.setDate(m.getDate() + i); return ymd(x) }) }
 const DN = ['L', 'M', 'X', 'J', 'V', 'S', 'D']
-const IC = { Hoy: <svg className="ic" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>, Semana: <svg className="ic" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>, Alimentos: <svg className="ic" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 3v8M4 3v5a3 3 0 0 0 6 0V3M7 11v10M17 3c-2 2-3 5-3 8h3v10"/></svg>, Tuppers: <svg className="ic" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 9h18v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM2 5h20v4H2z"/></svg>, Ajustes: <svg className="ic" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 6h8M16 6h4M4 12h4M12 12h8M4 18h10M18 18h2"/><circle cx="14" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="16" cy="18" r="2"/></svg> }
+const IC = { Progreso: <svg className="ic" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 17l6-6 4 4 8-9"/><path d="M15 6h6v6"/></svg>, 'Más': <svg className="ic" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>, Hoy: <svg className="ic" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>, Semana: <svg className="ic" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>, Alimentos: <svg className="ic" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 3v8M4 3v5a3 3 0 0 0 6 0V3M7 11v10M17 3c-2 2-3 5-3 8h3v10"/></svg>, Tuppers: <svg className="ic" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 9h18v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM2 5h20v4H2z"/></svg>, Ajustes: <svg className="ic" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 6h8M16 6h4M4 12h4M12 12h8M4 18h10M18 18h2"/><circle cx="14" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="16" cy="18" r="2"/></svg> }
 const Hero = ({ sub }) => <div className="hero"><svg width="50" height="50" viewBox="0 0 48 48" aria-hidden="true"><rect x="4" y="18" width="40" height="24" rx="6" fill="#fff"/><rect x="2" y="11" width="44" height="11" rx="5" fill="#ffb020"/><circle cx="17" cy="31" r="5" fill="#f04461"/><circle cx="31" cy="31" r="5" fill="#12b76a"/></svg><div><h1>TappER</h1><div>{sub}</div></div></div>
 const parseIng = t => t.split(',').map(s => s.trim()).filter(Boolean).map(s => {
   const m = s.match(/^(.+?)\s+(\d+(?:[.,]\d+)?)\s*([a-zA-Z]*)$/)
@@ -73,19 +81,24 @@ function Login() {
 }
 
 function Main() {
-  const [tab, setTab] = useState('Hoy'), [d, setD] = useState(null), days = weekDays(), today = ymd(new Date())
+  const [tab, setTab] = useState('Hoy'), [d, setD] = useState(null), [today, setToday] = useState(() => ymd(new Date())), [hist, setHist] = useState(() => ymd(new Date()))
+  const anchor = tab === 'Historial' ? hist : today, days = weekDays(new Date(anchor + 'T12:00'))
   const load = useCallback(async () => {
-    const q = (t, f) => f(sb.from(t).select('*')).then(r => r.data || [])
-    const [foods, log, wk, recipes, menu, prof, steps] = await Promise.all([
-      q('foods', x => x.order('name')), q('meal_log', x => x.gte('day', days[0]).lte('day', days[6])),
-      q('workouts', x => x.gte('day', days[0]).lte('day', days[6])), q('recipes', x => x.order('name')), q('menu', x => x), q('profiles', x => x), q('daily_steps', x => x.gte('day', days[0]).lte('day', days[6]))])
-    setD({ foods, log, wk, recipes, menu, steps, prof: prof[0] || {} }) }, [])
-  useEffect(() => { load() }, [load])
+    const q = (t, f) => f(sb.from(t).select('*')).then(r => r.data || []), wk = f => f.gte('day', days[0]).lte('day', days[6]), old = ymd(new Date(Date.now() - 120 * 864e5))
+    const [foods, log, w, recipes, menu, prof, steps, body, favs, sets, photos] = await Promise.all([
+      q('foods', x => x.order('name')), q('meal_log', wk), q('workouts', wk), q('recipes', x => x.order('name')), q('menu', x => x), q('profiles', x => x), q('daily_steps', wk),
+      q('body_log', x => x.gte('day', old).order('day')), q('favorites', x => x.order('name')), q('strength_sets', x => x.gte('day', old).order('day')), q('progress_photos', x => x.order('day', { ascending: false }))])
+    setD({ foods, log, wk: w, recipes, menu, steps, body, favs, sets, photos, prof: prof[0] || {} }) }, [anchor])
+  useEffect(() => { setD(null); load() }, [load])
+  // A las 00:00 (hora local) empieza un día nuevo: se comprueba cada 30 s y al volver a la app
+  useEffect(() => { const chk = () => { const n = ymd(new Date()); setToday(t => t === n ? t : n) }
+    const iv = setInterval(chk, 30000); document.addEventListener('visibilitychange', chk); window.addEventListener('focus', chk)
+    return () => { clearInterval(iv); document.removeEventListener('visibilitychange', chk); window.removeEventListener('focus', chk) } }, [])
   const act = fn => async (...a) => { await fn(...a); load() }
   if (!d) return <main>Cargando…</main>
-  const tabs = { Hoy, Semana, Alimentos, Tuppers, Ajustes }, T = tabs[tab]
-  return <><main><T d={d} days={days} today={today} act={act} load={load} /></main>
-    <nav>{Object.keys(tabs).map(k => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}><span>{IC[k]}</span>{k}</button>)}</nav></>
+  const MAIN = ['Hoy', 'Semana', 'Tuppers', 'Progreso', 'Más'], tabs = { Hoy, Semana, Tuppers, Progreso, 'Más': Mas, Alimentos, Fuerza, Historial, Ajustes }, T = tabs[tab], hi = MAIN.includes(tab) ? tab : 'Más'
+  return <><main><T key={anchor} d={d} days={days} today={anchor} act={act} load={load} go={setTab} hist={hist} setHist={setHist} real={today} /></main>
+    <nav>{MAIN.map(k => <button key={k} className={hi === k ? 'on' : ''} onClick={() => setTab(k)}><span>{IC[k]}</span>{k}</button>)}</nav></>
 }
 
 const UNITS = [['normal', 'Ración normal / plato'], ['small', 'Ración pequeña / plato pequeño'], ['large', 'Ración grande / plato lleno'], ['half', 'Trozo (½ ración)'], ['tbsp', 'Cucharada'], ['tsp', 'Cucharadita'], ['hand', 'Puñado'], ['glass', 'Vaso'], ['g', 'Gramos']]
@@ -101,7 +114,7 @@ const gk = p => GOALS[p.goal] || GOALS.recomp
 const bmrOf = p => 10 * (+p.weight_kg || 70) + 6.25 * (+p.height_cm || 170) - 5 * (+p.age || 30) + (p.sex === 'f' ? -161 : 5)
 const baseK = p => Math.round(bmrOf(p) * 1.2)
 const stepK = (p, st) => Math.round(Math.max(0, (+st || 0) - 3000) * .0005 * (+p.weight_kg || 70))
-const dayTarget = (p, burn, st) => Math.round((baseK(p) + burn + stepK(p, st)) * gk(p)[1])
+const dayTarget = (p, burn, st) => Math.round((baseK(p) + burn + stepK(p, st)) * gk(p)[1] + (+p.kcal_adj || 0))
 const macroGoals = (p, kcal) => { const kg = +p.weight_kg || 70, b0 = dayTarget(p, 0, 0), e = kcal - b0, pr0 = Math.round(kg * gk(p)[2]), f0 = Math.max(.8 * kg, b0 * .25 / 9), c0 = Math.max(0, (b0 - pr0 * 4 - f0 * 9) / 4)
   // calorías extra por entreno/pasos: 15 % a proteína, 65 % a hidratos y 20 % a grasas (si sobran menos, los hidratos y grasas bajan)
   return { pr: Math.round(pr0 + (e > 0 ? e * .15 / 4 : 0)), carbs: Math.max(0, Math.round(c0 + e * .65 / 4)), fat: Math.round(Math.max(.8 * kg, f0 + e * (e > 0 ? .2 : .35) / 9)) } }
@@ -155,11 +168,11 @@ const MBar = ({ l, v, g, kind, u = 'g' }) => { const over = kind === 'max' && v 
   return <div style={{ margin: '10px 0' }}><div className="row sp" style={{ margin: 0 }}><span>{l}</span><span className={over ? 'bad' : ok ? 'ok' : ''}>{Math.round(v)} / {g} {u}</span></div>
     <div className="meter"><i className={over ? 'over' : ok ? 'good' : ''} style={{ width: Math.min(100, v / Math.max(1, g) * 100) + '%' }} /></div></div> }
 
-function Hoy({ d, days, today, act, load }) {
+function Hoy({ d, days, today, act, load, hideHero }) {
   const s = stats(d, days, today), e = s.eat(today), b = s.burn(today), left = s.target - e, fm = gk(d.prof)[1]
   const M = d.log.filter(l => l.day === today).reduce((a, l) => ({ p: a.p + (+l.protein || 0), c: a.c + (+l.carbs || 0), f: a.f + (+l.fat || 0) }), { p: 0, c: 0, f: 0 })
   const G = macroGoals(d.prof, s.target), pct = Math.min(100, Math.max(0, e / Math.max(1, s.target) * 100))
-  const [q, setQ] = useState(''), [qty, setQty] = useState('1'), [u, setU] = useState('normal'), [msg, setMsg] = useState('')
+  const [q, setQ] = useState(''), [qty, setQty] = useState('1'), [u, setU] = useState('normal'), [msg, setMsg] = useState(''), [sel, setSel] = useState({}), [fname, setFname] = useState('')
   const [a, setA] = useState(2), [min, setMin] = useState(''), [kc, setKc] = useState(''), [wn, setWn] = useState(''), [steps, setSteps] = useState(String(s.stepsOf(today) || ''))
   const food = d.foods.find(f => f.name.toLowerCase() === q.toLowerCase())
   const grams = food ? gramsOf(u, +qty || 1, food) : 0, m1 = x => Math.round((+x || 0) * grams / 10) / 10
@@ -177,10 +190,17 @@ function Hoy({ d, days, today, act, load }) {
     const { error } = await sb.from('daily_steps').upsert({ user_id: user.id, day: today, steps: Math.round(+steps || 0) }, { onConflict: 'user_id,day' })
     setMsg(error ? err('No se pudieron guardar los pasos: ', error) : 'Pasos guardados: tu objetivo de hoy se ha actualizado') })
   const del = act((t, id) => sb.from(t).delete().eq('id', id))
+  const yest = ymd(new Date(new Date(today + 'T12:00').getTime() - 864e5)), todays = d.log.filter(l => l.day === today)
+  const putRows = async rows => { const { error } = await sb.from('meal_log').insert(rows.map(r => ({ day: today, food_name: r.food_name, grams: r.grams, kcal: r.kcal, protein: +r.protein || 0, carbs: +r.carbs || 0, fat: +r.fat || 0 }))); setMsg(error ? err('No se pudo registrar: ', error) : `Registradas ${rows.length} comidas`) }
+  const repeatY = act(async () => { const { data } = await sb.from('meal_log').select('*').eq('day', yest); if (!data || !data.length) { setMsg('No hay comidas registradas el día anterior.'); return } await putRows(data) })
+  const regFav = act(f => putRows(f.items)), delFav = act(id => sb.from('favorites').delete().eq('id', id))
+  const saveFav = act(async () => { const it = todays.filter(l => sel[l.id]); if (!it.length || !fname.trim()) { setMsg('Marca comidas del registro y escribe un nombre para el plato.'); return }
+    const { error } = await sb.from('favorites').insert({ name: fname.trim(), items: it.map(l => ({ food_name: l.food_name, grams: l.grams, kcal: l.kcal, protein: +l.protein || 0, carbs: +l.carbs || 0, fat: +l.fat || 0 })) })
+    if (error) setMsg(err('No se pudo guardar el plato: ', error)); else { setMsg('Plato favorito guardado'); setSel({}); setFname('') } })
   const al = []; if (left < 0) al.push(`Te has pasado ${-left} kcal de tu objetivo de hoy.`); if (M.c > G.carbs) al.push(`Hidratos por encima del máximo (+${Math.round(M.c - G.carbs)} g).`)
   if (M.f > G.fat) al.push(`Grasas por encima del máximo (+${Math.round(M.f - G.fat)} g).`); if (e > 0 && M.p < G.pr) al.push(`Te faltan ${Math.round(G.pr - M.p)} g de proteína para tu meta.`)
   const empty = !d.log.some(l => l.day === today) && !d.wk.some(l => l.day === today)
-  return <><Hero sub="Tu día de un vistazo" img="hoy" />
+  return <>{!hideHero && <Hero sub="Tu día de un vistazo" img="hoy" />}
     <div className="card"><div className="row" style={{ justifyContent: 'center' }}><div className={'ring ' + (left < 0 ? 'over' : '')} style={{ '--p': pct }}><div><b>{left}</b><small>kcal restantes hoy</small></div></div></div>
       <div className="muted">Objetivo de hoy {s.target} kcal = base {Math.round(baseK(d.prof) * fm)} + entrenos {Math.round(b * fm)} + pasos {s.t0 - Math.round(baseK(d.prof) * fm) - Math.round(b * fm)}{s.adj ? ` ${s.adj > 0 ? '+' : '−'} ajuste ${Math.abs(s.adj)}` : ''} · comido {e}</div></div>
     <div className="card"><b>Macros de hoy</b>
@@ -190,6 +210,11 @@ function Hoy({ d, days, today, act, load }) {
     {msg && <p className="muted" role="status">{msg}</p>}
     <h2>Pasos de hoy</h2><div className="row"><input type="number" placeholder="Pasos (ej. 9000)" value={steps} onChange={x => setSteps(x.target.value)} /><button onClick={saveSteps}>Guardar pasos</button></div>
     <p className="muted" style={{ textAlign: 'left' }}>Cuentan los pasos a partir de 3000 (los básicos ya están en tu base). Mira tus pasos en el móvil y escríbelos aquí.</p>
+    <h2>Platos favoritos</h2>
+    <div className="card"><div className="row"><button className="ghost" onClick={repeatY}>Repetir lo del día anterior</button></div>
+      {d.favs.map(f => { const t = k => Math.round(f.items.reduce((a, x) => a + (+x[k] || 0), 0)); return <div className="row sp" key={f.id}><span>{f.name}<br /><small className="muted">{t('kcal')} kcal · P {t('protein')} · HC {t('carbs')} · G {t('fat')}</small></span>
+        <span className="row" style={{ margin: 0 }}><button onClick={() => regFav(f)}>Registrar</button><button className="ghost" onClick={() => delFav(f.id)}>Borrar</button></span></div> })}
+      {!d.favs.length && <p className="muted">Aún no tienes platos. Marca comidas del registro de abajo y guárdalas como plato (por ejemplo, arroz con pollo).</p>}</div>
     <h2>Añadir comida</h2>
     <details className="card"><summary style={{ cursor: 'pointer' }}>Producto de marca o supermercado: buscar o escanear</summary><OFF load={load} onSaved={n => setQ(n)} /></details>
     <div className="row"><input list="fl" placeholder="Busca un alimento" value={q} onChange={x => setQ(x.target.value)} />
@@ -207,7 +232,8 @@ function Hoy({ d, days, today, act, load }) {
     {!own && <p className="muted">Estimación según tu peso ({kg} kg){d.prof.weight_kg ? '' : ': pon tu peso en Ajustes para más precisión'}</p>}
     <h2>Registro de hoy</h2>
     {empty && <div className="card muted"><svg width="90" height="90" viewBox="0 0 90 90" aria-hidden="true"><circle cx="45" cy="45" r="36" fill="#ffb020"/><circle cx="45" cy="45" r="26" fill="#fff"/><circle cx="45" cy="45" r="14" fill="#f3f0ff"/><rect x="2" y="20" width="5" height="50" rx="2.5" fill="#6c4bff"/><rect x="83" y="20" width="5" height="50" rx="2.5" fill="#6c4bff"/></svg><br />Aún no has registrado nada hoy. ¡Añade tu primera comida!</div>}
-    {d.log.filter(l => l.day === today).map(l => <div className="card row sp" key={l.id}><span>{l.food_name} · {l.grams} g · {l.kcal} kcal<br /><small className="muted">P {+l.protein || 0} g · HC {+l.carbs || 0} g · G {+l.fat || 0} g</small></span><button className="ghost" onClick={() => del('meal_log', l.id)}>Borrar</button></div>)}
+    {d.log.filter(l => l.day === today).map(l => <div className="card row sp" key={l.id}><input type="checkbox" checked={!!sel[l.id]} onChange={() => setSel({ ...sel, [l.id]: !sel[l.id] })} aria-label="Marcar para plato favorito" style={{ width: 20, height: 20 }} /><span style={{ flex: 1 }}>{l.food_name} · {l.grams} g · {l.kcal} kcal<br /><small className="muted">P {+l.protein || 0} g · HC {+l.carbs || 0} g · G {+l.fat || 0} g</small></span><button className="ghost" onClick={() => del('meal_log', l.id)}>Borrar</button></div>)}
+    {Object.values(sel).some(Boolean) && <div className="card row"><input placeholder="Nombre del plato (ej. Arroz con pollo)" value={fname} onChange={x => setFname(x.target.value)} /><button onClick={saveFav}>Guardar como plato favorito</button></div>}
     {d.wk.filter(l => l.day === today).map(l => <div className="card row sp" key={l.id}><span>{l.name || 'Entreno'}{l.minutes ? ` · ${l.minutes} min` : ''} · +{l.kcal} kcal quemadas</span><button className="ghost" onClick={() => del('workouts', l.id)}>Borrar</button></div>)}</>
 }
 
@@ -220,7 +246,8 @@ function Semana({ d, days, today }) {
     <div className="card"><div className="bars">
       {days.map((x, i) => <span key={'t' + x} className="tgt" style={{ left: `${i * 100 / 7 + 1}%`, width: `${100 / 7 - 2}%`, bottom: tg[i] / max * h + 16 }} />)}
       {days.map((x, i) => { const n = s.eat(x); return <div key={x}><div className={'bar' + (n > tg[i] ? ' over' : '')} style={{ height: n / max * h }} />{DN[i]}</div> })}</div>
-      <p className="muted">Raya = objetivo de ese día. Los días futuros usan tu base sin ejercicio.</p></div></>
+      <p className="muted">Raya = objetivo de ese día. Los días futuros usan tu base sin ejercicio.</p></div>
+    <Resumen d={d} days={days} today={today} s={s} /></>
 }
 
 function Alimentos({ d, act, load }) {
@@ -298,13 +325,13 @@ const PRICE = { // € aproximados por envase (orientativos, cambian según el s
   'pechuga de pollo': 4.5, 'muslos de pollo': 4.5, 'pavo picado': 3.5, 'ternera picada': 4.5, 'lomo de cerdo': 5, 'salmón': 5.5, 'merluza': 4, 'huevos': 2.8, 'tofu': 1.8, 'cebolla': 1.5, 'ajo': 1.2, 'pimiento': 2.2, 'zanahoria': 1.2, 'calabacín': 1.5,
   'brócoli': 1.6, 'champiñones': 1.9, 'espinacas': 1.8, 'judías verdes': 2, 'patata': 2.5, 'boniato': 2.3, 'calabaza': 1.4 }
 // Busca 7 platos distintos para 10 tuppers: cumple tus kcal y proteína, evita repetir la proteína principal y minimiza el gasto de la compra (envases enteros).
-function makePlan(recs, N, T, PT, seed) {
+function makePlan(recs, N, T, PT, seed, have = []) {
   const ok = recs.filter(r => Math.abs(kcalOf(r) - T) <= T * .3), pool = ok.length >= 8 ? ok : recs, k = Math.min(pool.length, 7)
   let st = seed * 7919 + 13; const R = () => (st = (st * 1664525 + 1013904223) % 4294967296) / 4294967296
   const main = r => (r.i.find(([n]) => ['Carne y pescado', 'Huevos y lácteos'].includes(ING[n]?.[1]) || / cocidos|atún/.test(n)) || [r.n])[0]
   const score = set => { const pt = split(N, set.length), tot = {}
     set.forEach((r, j) => r.i.forEach(([n, g]) => { tot[n] = (tot[n] || 0) + g * pt[j] }))
-    const cost = Object.entries(tot).reduce((a, [n, g]) => a + (ING[n] ? Math.ceil(g / ING[n][2]) * (PRICE[n] || 0) : 0), 0)
+    const cost = Object.entries(tot).reduce((a, [n, g]) => a + (ING[n] && !have.includes(n) ? Math.ceil(g / ING[n][2]) * (PRICE[n] || 0) : 0), 0)
     const avg = set.reduce((a, r, j) => a + kcalOf(r) * pt[j], 0) / N, prot = set.reduce((a, r, j) => a + protOf(r) * pt[j], 0) / N
     const rep = set.length - new Set(set.map(main)).size
     return { set, pt, tot, cost, avg: Math.round(avg), prot: Math.round(prot), sc: cost + rep * 6 + Math.abs(avg - T) / T * 6 + Math.max(0, PT - prot) / Math.max(1, PT) * 12 } }
@@ -318,25 +345,28 @@ function makePlan(recs, N, T, PT, seed) {
 const SEC = ['Verduras', 'Carne y pescado', 'Huevos y lácteos', 'Despensa', 'Otros']
 const perms = a => a.length < 2 ? [a] : a.flatMap((x, i) => perms([...a.slice(0, i), ...a.slice(i + 1)]).map(q => [x, ...q]))
 // 5 comidas distintas y 5 cenas distintas; los platos que se repiten (2 tuppers) van una vez de comida y otra de cena, nunca el mismo día
-const week = (set, pt) => { const dbl = set.filter((_, j) => pt[j] > 1), sgl = set.filter((_, j) => pt[j] === 1), nl = Math.max(0, 5 - dbl.length)
+const week = (set, pt) => { if (pt.some(v => v > 2) || set.length < 5) { const o = []; for (let t = 0; t < 10; t++) o.push(set[t % set.length]); return { L: o.slice(0, 5), D: o.slice(5) } }
+  const dbl = set.filter((_, j) => pt[j] > 1), sgl = set.filter((_, j) => pt[j] === 1), nl = Math.max(0, 5 - dbl.length)
   const L = [...dbl, ...sgl.slice(0, nl)], D0 = [...dbl, ...sgl.slice(nl)]; let best = null
   for (const P of perms(D0)) { const bad = P.reduce((c, x, i) => c + (x === L[i] ? 10 : 0) + (x === L[i + 1] ? .5 : 0), 0); if (!best || bad < best.bad) best = { P, bad } }
   return { L, D: best.P } }
 
 function Tuppers({ d, act }) {
   const [r, setR] = useState({ name: '', kcal: '', ing: '' }), [plan, setPlan] = useState(null), [seed, setSeed] = useState(0), [done, setDone] = useState({}), [copied, setCopied] = useState(false)
-  const base = dayTarget(d.prof, 0, 0), T = Math.round(base * .3), PT = Math.round(macroGoals(d.prof, base).pr * .3), N = 10, store = d.prof.store || 'Mercadona'
+  const base = dayTarget(d.prof, 0, 0), T = Math.round(base * .3), PT = Math.round(macroGoals(d.prof, base).pr * .3), N = 10, store = d.prof.store || 'Mercadona', have = d.prof.pantry || [], ex = d.prof.excluded || []
   const mine = d.recipes.map(x => ({ n: x.name, i: (x.ingredients || []).map(y => [y.name, y.unit === 'kg' ? y.qty * 1000 : y.qty]), k: +x.kcal_portion || undefined, s: 'Receta propia.' }))
-  const gen = sd => { setSeed(sd); setPlan(makePlan([...REC, ...mine], N, T, PT, sd)); setDone({}); setCopied(false) }
-  useEffect(() => { gen(0) }, [d.recipes.length, d.prof.goal, d.prof.weight_kg])
+  const gen = sd => { const all = [...REC, ...mine].filter(r => !r.i.some(([n]) => ex.includes(n))); setSeed(sd); setDone({}); setCopied(false); setPlan(all.length < 5 ? false : makePlan(all, N, T, PT, sd, have)) }
+  useEffect(() => { gen(0) }, [d.recipes.length, d.prof.goal, d.prof.weight_kg, d.prof.kcal_adj, JSON.stringify(have), JSON.stringify(ex)])
   const add = act(async () => { if (!r.name) return
     await sb.from('recipes').insert({ name: r.name, kcal_portion: +r.kcal || 0, ingredients: parseIng(r.ing) }); setR({ name: '', kcal: '', ing: '' }) })
   const del = act(id => sb.from('recipes').delete().eq('id', id))
-  const groups = {}; if (plan) Object.entries(plan.tot).forEach(([n, g]) => { const sc = ING[n]?.[1] || 'Otros'; (groups[sc] = groups[sc] || []).push([n, g]) })
+  const tog = act(async (k, n) => { const cur = d.prof[k] || [], { data: { user } } = await sb.auth.getUser(); await sb.from('profiles').upsert({ id: user.id, [k]: cur.includes(n) ? cur.filter(x => x !== n) : [...cur, n] }, { onConflict: 'id' }) })
+  const groups = {}; if (plan) Object.entries(plan.tot).forEach(([n, g]) => { if (have.includes(n)) return; const sc = ING[n]?.[1] || 'Otros'; (groups[sc] = groups[sc] || []).push([n, g]) })
   const line = ([n, g]) => { const x = ING[n]; return `${n}: ${Math.round(g)} g` + (x ? ` (${Math.ceil(g / x[2])} × ${x[3]})` : '') }
   const copy = () => navigator.clipboard?.writeText(`Compra en ${store}:\n` + SEC.flatMap(sc => (groups[sc] || []).map(line)).join('\n')).then(() => setCopied(true))
   const wk = plan ? week(plan.set, plan.pt) : { L: [], D: [] }, DY = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes']
   return <><Hero sub="Tu menú semanal ya calculado" img="tuppers" />
+    {plan === false && <p className="bad">Con esas exclusiones quedan muy pocas recetas. Quita alguna exclusión.</p>}
     {plan && <><div className="card"><b>Menú de la semana: {plan.set.length} recetas distintas, {N} tuppers (comida y cena, lunes a viernes)</b>
       <div className="muted" style={{ textAlign: 'left' }}>Diseñado para tu objetivo: {T} kcal y {PT} g de proteína por tupper. Este menú: {plan.avg} kcal y {plan.prot} g de media · {Object.keys(plan.tot).length} ingredientes distintos · gasto estimado ≈ {Math.round(plan.cost)} € (precios orientativos).</div>
       <div className="row"><button className="ghost" onClick={() => gen(seed + 1)}>Otra combinación</button></div></div>
@@ -348,8 +378,11 @@ function Tuppers({ d, act }) {
       <div className="card"><p style={{ marginTop: 0 }}><b>Supermercado: {store}</b> — todos los ingredientes son básicos que encontrarás en un solo sitio (cámbialo en Ajustes).</p>
         {SEC.filter(sc => groups[sc]).map(sc => <div key={sc}><b>{sc}</b>{groups[sc].map(([n, g]) => <label className="tick" key={n}>
           <input type="checkbox" checked={!!done[n]} onChange={() => setDone({ ...done, [n]: !done[n] })} /><span className={done[n] ? 'done' : ''}>{line([n, g])}</span></label>)}</div>)}
-        <div className="row"><button className="ghost" onClick={copy}>{copied ? 'Copiada ✓' : 'Copiar lista'}</button></div>
+        {have.length > 0 && <p className="muted" style={{ textAlign: 'left' }}>Ya en tu despensa (no hace falta comprar): {have.join(', ')}.</p>}<div className="row"><button className="ghost" onClick={copy}>{copied ? 'Copiada ✓' : 'Copiar lista'}</button></div>
         <p className="muted" style={{ textAlign: 'left' }}>No he comprobado precios ni stock: los envases son formatos habituales aproximados. Cantidades en crudo.</p></div></>}
+    <h2>Despensa y exclusiones</h2>
+    {[['pantry', 'Mi despensa: lo que ya tengo en casa (no se compra y baja el gasto)', have], ['excluded', 'Exclusiones: alimentos que no quiero o no tolero', ex]].map(([k, t, arr]) => <details className="card" key={k}><summary style={{ cursor: 'pointer' }}>{t}{arr.length ? ` (${arr.length})` : ''}</summary>
+      <div className="chips">{Object.keys(ING).map(n => <label key={n} className="tick"><input type="checkbox" checked={arr.includes(n)} onChange={() => tog(k, n)} />{n}</label>)}</div></details>)}
     <h2>Añadir mi receta</h2><div className="card">
       <div className="row"><input placeholder="Nombre" value={r.name} onChange={e => setR({ ...r, name: e.target.value })} />
         <input type="number" placeholder="kcal/ración" value={r.kcal} onChange={e => setR({ ...r, kcal: e.target.value })} style={{ maxWidth: 110, flex: 'none' }} /></div>
@@ -377,5 +410,110 @@ function Ajustes({ d, load }) {
     <p className={msg.startsWith('G') ? 'ok' : 'bad'}>{msg}</p>
     <div className="row"><button onClick={save}>Guardar</button><button className="ghost" onClick={() => sb.auth.signOut()}>Salir</button></div></div></>
 }
+const ago = n => ymd(new Date(Date.now() - n * 864e5))
+const mean = (a, k) => a.reduce((t, b) => t + +b[k], 0) / a.length
+const shrink = (file, max) => new Promise((ok, no) => { const im = new Image(); im.onload = () => { const k = Math.min(1, max / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = im.width * k; c.height = im.height * k
+  c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); c.toBlob(b => b ? ok(b) : no(new Error('imagen no válida')), 'image/jpeg', .8) }; im.onerror = () => no(new Error('imagen no válida')); im.src = URL.createObjectURL(file) })
+const Chart = ({ pts, unit, h = 120 }) => { if (pts.length < 2) return <p className="muted">Añade al menos 2 medidas para ver la gráfica.</p>
+  const ys = pts.map(q => q.y), lo = Math.min(...ys), hi = Math.max(...ys), sp = hi - lo || 1, W = 300, X = i => 10 + i * (W - 20) / (pts.length - 1), Y = v => h - 16 - (v - lo) / sp * (h - 34)
+  return <svg viewBox={`0 0 ${W} ${h}`} style={{ width: '100%' }} role="img" aria-label="Gráfica de evolución"><polyline fill="none" stroke="#6c4bff" strokeWidth="2.5" points={pts.map((q, i) => `${X(i)},${Y(q.y)}`).join(' ')} />
+    {pts.map((q, i) => <circle key={i} cx={X(i)} cy={Y(q.y)} r="3" fill="#f04461" />)}<text x="10" y="11" fontSize="10" fill="currentColor">{hi.toFixed(1)} {unit}</text><text x="10" y={h - 3} fontSize="10" fill="currentColor">{lo.toFixed(1)} {unit} · {pts[0].x.slice(5)} → {pts[pts.length - 1].x.slice(5)}</text></svg> }
+
+function Resumen({ d, days, today, s }) {
+  const done = days.filter(x => s.eat(x) > 0), n = done.length
+  if (!n) return <div className="card"><b>Resumen de la semana</b><p className="muted">Registra tu primera comida y aquí verás medias, días cumplidos y tu racha.</p></div>
+  const sum = (x, k) => d.log.filter(l => l.day === x).reduce((a, l) => a + (+l[k] || 0), 0), avg = f => Math.round(done.reduce((a, x) => a + f(x), 0) / n), G = x => macroGoals(d.prof, s.dt(x))
+  const past = done.filter(x => x < today), ok = past.filter(x => s.eat(x) <= s.dt(x) * 1.05 && sum(x, 'protein') >= G(x).pr * .9).length
+  let streak = 0; for (let i = Math.max(0, days.indexOf(today)); i >= 0 && s.eat(days[i]) > 0; i--) streak++
+  const st = days.map(x => s.stepsOf(x)).filter(Boolean), sets = d.sets.filter(x => days.includes(x.day)).length
+  const Row = ([a, b]) => <div className="row sp" key={a}><span>{a}</span><b>{b}</b></div>
+  return <div className="card"><b>Resumen de la semana</b>{[['Días registrados', `${n} / 7`], ['Días cumplidos (kcal y proteína)', `${ok} / ${past.length}`], ['Racha actual', `${streak} días`], ['Media diaria', `${avg(x => s.eat(x))} kcal`],
+    [`Proteína media (meta ${avg(x => G(x).pr)} g)`, `${avg(x => sum(x, 'protein'))} g`], ['Hidratos / grasas medios', `${avg(x => sum(x, 'carbs'))} g / ${avg(x => sum(x, 'fat'))} g`],
+    ['Pasos medios', st.length ? Math.round(st.reduce((a, b) => a + b, 0) / st.length) : '—'], ['Entrenos / series de fuerza', `${d.wk.length} / ${sets}`]].map(Row)}</div>
+}
+
+function Historial(p) {
+  return <><Hero sub="Revisa y corrige días anteriores" /><div className="card row"><input type="date" max={p.real} value={p.hist} onChange={e => e.target.value && p.setHist(e.target.value)} aria-label="Día a revisar" /><button className="ghost" onClick={() => p.setHist(p.real)}>Hoy</button></div>
+    <p className="muted">Aquí puedes añadir, borrar o corregir comidas, entrenos y pasos de {p.hist}.</p><Hoy {...p} hideHero /></>
+}
+
+function Mas({ go }) {
+  const [ip, setIp] = useState(window.__ip || null), ios = /iphone|ipad|ipod/i.test(navigator.userAgent), app = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone
+  return <><Hero sub="Todo lo demás" />{[['Alimentos', 'Tu base de alimentos y productos de marca'], ['Fuerza', 'Series, repeticiones y pesos'], ['Historial', 'Ver y corregir días anteriores'], ['Ajustes', 'Tus datos y tu objetivo']].map(([k, t]) =>
+    <button className="card menu" key={k} onClick={() => go(k)}><b>{k}</b><br /><small className="muted">{t}</small></button>)}
+    <h2>Instalar como app</h2><div className="card">{app ? <p style={{ margin: 0 }}>Ya estás usando TappER como app.</p> : ip ? <button onClick={async () => { ip.prompt(); await ip.userChoice; setIp(null) }}>Instalar TappER</button>
+      : ios ? <p style={{ margin: 0 }}>En iPhone, en Safari: pulsa el botón Compartir y luego "Añadir a pantalla de inicio".</p> : <p style={{ margin: 0 }}>En el menú del navegador elige "Instalar aplicación" o "Añadir a pantalla de inicio".</p>}</div></>
+}
+
+function Progreso({ d, act, load, today }) {
+  const [f, setF] = useState({ weight_kg: '', body_fat: '', waist_cm: '' }), [msg, setMsg] = useState(''), [m, setM] = useState('weight_kg'), [urls, setUrls] = useState({}), [cmp, setCmp] = useState([])
+  const LB = { weight_kg: ['Peso', 'kg'], body_fat: ['% graso', '%'], waist_cm: ['Cintura', 'cm'] }
+  const save = act(async () => { const row = {}; Object.keys(LB).forEach(k => { const v = +String(f[k]).replace(',', '.'); if (v) row[k] = v }); if (!Object.keys(row).length) { setMsg('Escribe al menos un valor.'); return }
+    const { data: { user } } = await sb.auth.getUser(), { error } = await sb.from('body_log').upsert({ user_id: user.id, day: today, ...row }, { onConflict: 'user_id,day' })
+    if (error) { setMsg('No se pudo guardar: ' + error.message + (/relation/.test(error.message) ? ' (falta ejecutar el SQL nuevo)' : '')); return }
+    if (row.weight_kg) await sb.from('profiles').upsert({ id: user.id, weight_kg: row.weight_kg }, { onConflict: 'id' })
+    setMsg('Guardado ✓'); setF({ weight_kg: '', body_fat: '', waist_cm: '' }) })
+  const delB = act(day => sb.from('body_log').delete().eq('day', day))
+  const setAdj = act(async v => { const { data: { user } } = await sb.auth.getUser(); await sb.from('profiles').upsert({ id: user.id, kcal_adj: v }, { onConflict: 'id' }) })
+  const W = d.body.filter(b => +b.weight_kg), a1 = W.filter(b => b.day > ago(7)), a0 = W.filter(b => b.day > ago(14) && b.day <= ago(7)), adj = +d.prof.kcal_adj || 0
+  const wt = +d.prof.weight_kg || (W.length ? +W[W.length - 1].weight_kg : 70), goal = d.prof.goal || 'recomp', diff = a1.length && a0.length ? mean(a1, 'weight_kg') - mean(a0, 'weight_kg') : null
+  let tip = null; if (diff != null) { const loss = goal === 'fat' || goal === 'recomp'
+    if (loss && diff > -.001 * wt) tip = ['No estás bajando de peso esta semana.' + (goal === 'recomp' ? ' En recomposición el peso puede quedarse igual si ganas músculo: mira también tu cintura y tu % graso.' : ''), -100]
+    else if (loss && diff < -.012 * wt) tip = ['Estás bajando muy rápido, así que podrías perder músculo.', 100]
+    else if (goal === 'muscle' && diff < .001 * wt) tip = ['No estás subiendo de peso.', 100]
+    else if (goal === 'muscle' && diff > .008 * wt) tip = ['Estás subiendo rápido, y parte será grasa.', -100]
+    else if (goal === 'keep' && Math.abs(diff) > .005 * wt) tip = ['Tu peso se está moviendo.', diff > 0 ? -100 : 100] }
+  const pts = d.body.filter(b => +b[m]).map(b => ({ x: b.day, y: +b[m] }))
+  const up = async e => { const file = e.target.files[0]; if (!file) return; setMsg('Subiendo foto…')
+    try { const blob = await shrink(file, 1200), { data: { user } } = await sb.auth.getUser(), path = `${user.id}/${Date.now()}.jpg`
+      const u1 = await sb.storage.from('fotos').upload(path, blob, { contentType: 'image/jpeg' }); if (u1.error) throw u1.error
+      const u2 = await sb.from('progress_photos').insert({ day: today, path }); if (u2.error) throw u2.error; setMsg('Foto guardada'); load() }
+    catch (er) { setMsg('No se pudo subir la foto: ' + er.message + ' (¿has ejecutado el SQL nuevo?)') } e.target.value = '' }
+  const delP = act(async p => { await sb.storage.from('fotos').remove([p.path]); await sb.from('progress_photos').delete().eq('id', p.id); setCmp(c => c.filter(x => x !== p.id)) })
+  useEffect(() => { const ps = d.photos.map(x => x.path); if (!ps.length) return; sb.storage.from('fotos').createSignedUrls(ps, 3600).then(({ data }) => setUrls(Object.fromEntries((data || []).map(x => [x.path, x.signedUrl])))) }, [d.photos.length])
+  const pair = d.photos.filter(x => cmp.includes(x.id)).sort((a, b) => a.day.localeCompare(b.day)), Ph = x => <figure key={x.id} style={{ margin: 0 }}><img src={urls[x.path]} alt={`Foto del ${x.day}`} loading="lazy" /><figcaption className="muted">{x.day}</figcaption></figure>
+  return <><Hero sub="Peso, medidas y fotos" /><div className="card"><b>Medidas de hoy</b>
+    <div className="row">{Object.entries(LB).map(([k, [l, u]]) => <input key={k} type="number" step="any" inputMode="decimal" placeholder={`${l} (${u})`} aria-label={l} value={f[k]} onChange={e => setF({ ...f, [k]: e.target.value })} />)}</div>
+    <div className="row"><button onClick={save}>Guardar medidas</button></div>{msg && <p className={msg.startsWith('No') ? 'bad' : 'ok'}>{msg}</p>}</div>
+    <div className="card"><div className="row">{Object.entries(LB).map(([k, [l]]) => <button key={k} className={m === k ? '' : 'ghost'} onClick={() => setM(k)}>{l}</button>)}</div><Chart pts={pts} unit={LB[m][1]} />
+      {d.body.slice(-6).reverse().map(b => <div className="row sp" key={b.day}><span>{b.day}</span><span className="muted">{b.weight_kg ? b.weight_kg + ' kg' : ''} {b.body_fat ? '· ' + b.body_fat + ' %' : ''} {b.waist_cm ? '· ' + b.waist_cm + ' cm' : ''}</span><button className="ghost" onClick={() => delB(b.day)}>Borrar</button></div>)}</div>
+    <div className="card"><b>Tendencia</b>{diff == null ? <p className="muted" style={{ textAlign: 'left' }}>Con pesos de las dos últimas semanas te diré cómo vas y si conviene ajustar tus calorías.</p>
+      : <p>Cambio semanal de peso: <b>{diff > 0 ? '+' : ''}{diff.toFixed(2)} kg</b></p>}
+      {tip ? <><p>{tip[0]}</p><div className="row"><button onClick={() => setAdj(Math.max(-400, Math.min(400, adj + tip[1])))}>{tip[1] > 0 ? 'Subir' : 'Bajar'} 100 kcal al día</button></div></> : diff != null && <p className="ok">Vas por buen camino, no hace falta ajustar.</p>}
+      {adj !== 0 && <div className="row sp"><span className="muted">Ajuste actual por tu progreso: {adj > 0 ? '+' : ''}{adj} kcal/día</span><button className="ghost" onClick={() => setAdj(0)}>Quitar</button></div>}</div>
+    <h2>Fotos de progreso</h2><div className="card"><label className="row"><span className="muted">Haz o elige una foto (se guarda solo para ti)</span><input type="file" accept="image/*" onChange={up} /></label>
+      {pair.length === 2 && <div className="grid2">{pair.map(Ph)}</div>}{pair.length < 2 && d.photos.length > 1 && <p className="muted" style={{ textAlign: 'left' }}>Marca dos fotos para compararlas.</p>}
+      <div className="grid">{d.photos.map(x => <div key={x.id}><img src={urls[x.path]} alt={`Foto del ${x.day}`} loading="lazy" /><label className="tick"><input type="checkbox" checked={cmp.includes(x.id)} onChange={() => setCmp(c => c.includes(x.id) ? c.filter(y => y !== x.id) : [...c.slice(-1), x.id])} />{x.day}</label>
+        <button className="ghost" onClick={() => delP(x)}>Borrar</button></div>)}</div></div></>
+}
+
+const EXS = ['Press banca', 'Sentadilla', 'Peso muerto', 'Press militar', 'Remo con barra', 'Dominadas', 'Fondos', 'Curl de bíceps', 'Extensión de tríceps', 'Prensa de piernas', 'Hip thrust', 'Zancadas', 'Jalón al pecho', 'Elevaciones laterales', 'Peso muerto rumano']
+function Fuerza({ d, act, today }) {
+  const [ex, setEx] = useState(''), [w, setW] = useState(''), [r, setR] = useState(''), [min, setMin] = useState(''), [msg, setMsg] = useState('')
+  const key = ex.trim().toLowerCase(), mine = d.sets.filter(x => x.day === today), one = x => +x.weight_kg * (1 + x.reps / 30)
+  const hist = d.sets.filter(x => x.exercise.toLowerCase() === key), lastDay = [...new Set(hist.filter(x => x.day < today).map(x => x.day))].sort().pop()
+  const byDay = {}; hist.forEach(x => { byDay[x.day] = Math.max(byDay[x.day] || 0, one(x)) }); const pts = Object.entries(byDay).map(([x, y]) => ({ x, y }))
+  const best = hist.reduce((b, x) => !b || one(x) > one(b) ? x : b, null)
+  const add = act(async () => { if (!ex.trim() || !(+r)) { setMsg('Escribe el ejercicio y las repeticiones.'); return }
+    const { error } = await sb.from('strength_sets').insert({ day: today, exercise: ex.trim(), weight_kg: +String(w).replace(',', '.') || 0, reps: Math.round(+r) })
+    setMsg(error ? 'No se pudo guardar: ' + error.message + (/relation/.test(error.message) ? ' (falta ejecutar el SQL nuevo)' : '') : 'Serie guardada') })
+  const del = act(id => sb.from('strength_sets').delete().eq('id', id))
+  const kc = act(async () => { const m = +min; if (!m) { setMsg('Pon los minutos de la sesión.'); return }
+    const { error } = await sb.from('workouts').insert({ day: today, name: 'Fuerza', minutes: m, kcal: Math.round(5 * (+d.prof.weight_kg || 70) * m / 60) }); setMsg(error ? 'No se pudo sumar: ' + error.message : 'Sesión sumada a tus calorías de hoy') })
+  const groups = {}; mine.forEach(x => { (groups[x.exercise] = groups[x.exercise] || []).push(x) })
+  const names = [...new Set([...d.sets.map(x => x.exercise), ...EXS])]
+  return <><Hero sub="Series, repeticiones y progresión" /><div className="card"><b>Añadir serie</b>
+    <div className="row"><input list="exl" placeholder="Ejercicio" value={ex} onChange={e => setEx(e.target.value)} /><datalist id="exl">{names.map(n => <option key={n} value={n} />)}</datalist></div>
+    <div className="row"><input type="number" step="any" inputMode="decimal" placeholder="Peso (kg)" value={w} onChange={e => setW(e.target.value)} /><input type="number" inputMode="numeric" placeholder="Repeticiones" value={r} onChange={e => setR(e.target.value)} /></div>
+    {ex && lastDay && <p className="muted" style={{ textAlign: 'left' }}>Última vez ({lastDay}): {hist.filter(x => x.day === lastDay).map(x => `${x.weight_kg} kg × ${x.reps}`).join(' · ')}</p>}
+    {best && <p className="muted" style={{ textAlign: 'left' }}>Mejor serie: {best.weight_kg} kg × {best.reps} (1RM estimado ≈ {Math.round(one(best))} kg)</p>}
+    <div className="row"><button onClick={add}>Añadir serie</button></div>{msg && <p className={msg.startsWith('No') || msg.startsWith('Escribe') || msg.startsWith('Pon') ? 'bad' : 'ok'}>{msg}</p>}</div>
+    {ex && pts.length > 1 && <div className="card"><b>Progresión de {ex} (1RM estimado)</b><Chart pts={pts} unit="kg" /></div>}
+    <h2>Sesión de hoy</h2>{!mine.length && <p className="muted">Aún no has registrado series hoy.</p>}
+    {Object.entries(groups).map(([e, a]) => <div className="card" key={e}><b>{e}</b>{a.map((x, i) => <div className="row sp" key={x.id}><span>Serie {i + 1}: {x.weight_kg} kg × {x.reps}</span><button className="ghost" onClick={() => del(x.id)}>Borrar</button></div>)}</div>)}
+    {mine.length > 0 && <div className="card"><div className="row"><input type="number" inputMode="numeric" placeholder="Minutos de la sesión" value={min} onChange={e => setMin(e.target.value)} /><button className="ghost" onClick={kc}>Sumar a mis calorías</button></div>
+      <p className="muted" style={{ textAlign: 'left' }}>Estimación según tu peso. Sube el objetivo de hoy y también tus metas de macros.</p></div>}</>
+}
+
 ReactDOM.createRoot(document.getElementById('root')).render(<App />)
 </script></body></html>
