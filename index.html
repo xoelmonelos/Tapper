@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="es"><head><meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/><title>Tapper</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap" rel="stylesheet"/>
+<style>
+:root{--bg:#e9f0ee;--ink:#13302b;--lid:#2b5cff;--ok:#1f8f5f;--bad:#d8432f;--card:#fff;--line:#c9d6d2}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1b19;--ink:#e3efec;--line:#2a403c;--card:#152724}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:'Bricolage Grotesque',system-ui,sans-serif}
+main{max-width:560px;margin:0 auto;padding:16px 16px 90px}h1{font-size:2rem;font-weight:800;margin:8px 0}h2{font-size:1.1rem;margin:20px 0 8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin:10px 0}
+.big{font-size:2.6rem;font-weight:800;line-height:1}.ok{color:var(--ok)}.bad{color:var(--bad)}.muted{opacity:.65;font-size:.9rem}
+input,select,button{font:inherit;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);max-width:100%}
+button{background:var(--lid);color:#fff;border:0;font-weight:600;cursor:pointer}button.ghost{background:none;color:var(--ink);border:1px solid var(--line)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0}.row>input{flex:1;min-width:90px}.sp{justify-content:space-between}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--line)}
+nav button{flex:1;background:none;color:var(--ink);border-radius:0;padding:16px 4px}nav button.on{color:var(--lid);box-shadow:inset 0 3px var(--lid)}
+.bars{display:flex;gap:6px;align-items:flex-end;height:160px;position:relative}.bars div{flex:1;text-align:center;font-size:.75rem}
+.bar{background:var(--lid);border-radius:6px 6px 0 0;min-height:2px}.bar.over{background:var(--bad)}
+.line{position:absolute;left:0;right:0;border-top:2px dashed var(--ink);opacity:.5}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--lid);outline-offset:2px}
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.24.7/babel.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.0/dist/umd/supabase.js"></script>
+</head><body><div id="root"></div>
+<script type="text/babel">
+// ⚠️ Pon aquí tus datos de Supabase (Settings > API). La anon key es pública por diseño.
+const SUPABASE_URL = 'https://TU-PROYECTO.supabase.co'
+const SUPABASE_ANON_KEY = 'tu-anon-key'
+const { useState, useEffect, useCallback } = React
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+
+const ymd = d => d.toLocaleDateString('sv')
+const weekDays = () => { const t = new Date(), m = new Date(t); m.setDate(t.getDate() - ((t.getDay() + 6) % 7))
+  return [...Array(7)].map((_, i) => { const x = new Date(m); x.setDate(m.getDate() + i); return ymd(x) }) }
+const DN = ['L', 'M', 'X', 'J', 'V', 'S', 'D']
+const parseIng = t => t.split(',').map(s => s.trim()).filter(Boolean).map(s => {
+  const m = s.match(/^(.+?)\s+(\d+(?:[.,]\d+)?)\s*([a-zA-Z]*)$/)
+  return m ? { name: m[1].toLowerCase(), qty: +m[2].replace(',', '.'), unit: m[3] } : { name: s.toLowerCase(), qty: 1, unit: 'ud' } })
+
+function App() {
+  const [session, setSession] = useState(undefined)
+  useEffect(() => { sb.auth.getSession().then(({ data }) => setSession(data.session))
+    const { data } = sb.auth.onAuthStateChange((_, s) => setSession(s)); return () => data.subscription.unsubscribe() }, [])
+  if (session === undefined) return null
+  return session ? <Main /> : <Login />
+}
+
+function Login() {
+  const [email, setEmail] = useState(''), [pass, setPass] = useState(''), [msg, setMsg] = useState('')
+  const go = async up => { const { error } = await (up ? sb.auth.signUp : sb.auth.signInWithPassword).call(sb.auth, { email, password: pass })
+    setMsg(error ? error.message : up ? 'Cuenta creada. Revisa tu email si pide confirmación.' : '') }
+  return <main><h1>Tapper</h1><p className="muted">Registra lo que comes, entrena y planifica tus tuppers.</p>
+    <div className="card"><div className="row"><input placeholder="Email" value={email} onChange={e => setEmail(e.target.value)} /></div>
+      <div className="row"><input type="password" placeholder="Contraseña" value={pass} onChange={e => setPass(e.target.value)} /></div>
+      <div className="row"><button onClick={() => go(false)}>Entrar</button><button className="ghost" onClick={() => go(true)}>Crear cuenta</button></div>
+      <p className="bad">{msg}</p></div></main>
+}
+
+function Main() {
+  const [tab, setTab] = useState('hoy'), [d, setD] = useState(null), days = weekDays(), today = ymd(new Date())
+  const load = useCallback(async () => {
+    const q = (t, f) => f(sb.from(t).select('*')).then(r => r.data || [])
+    const [foods, log, wk, recipes, menu, prof] = await Promise.all([
+      q('foods', x => x.order('name')), q('meal_log', x => x.gte('day', days[0]).lte('day', days[6])),
+      q('workouts', x => x.gte('day', days[0]).lte('day', days[6])), q('recipes', x => x.order('name')), q('menu', x => x), q('profiles', x => x)])
+    setD({ foods, log, wk, recipes, menu, prof: prof[0] || { daily_kcal: 2000 } }) }, [])
+  useEffect(() => { load() }, [load])
+  const act = fn => async (...a) => { await fn(...a); load() }
+  if (!d) return <main>Cargando…</main>
+  const tabs = { hoy: Hoy, semana: Semana, alimentos: Alimentos, tuppers: Tuppers, ajustes: Ajustes }, T = tabs[tab]
+  return <><main><T d={d} days={days} today={today} act={act} /></main>
+    <nav>{Object.keys(tabs).map(k => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{k}</button>)}</nav></>
+}
+
+// Presupuesto semanal repartido: lo que te pasas (o te sobra) ajusta los días restantes.
+function stats(d, days, today) {
+  const eat = day => d.log.filter(l => l.day === day).reduce((a, l) => a + +l.kcal, 0)
+  const burn = day => d.wk.filter(w => w.day === day).reduce((a, w) => a + +w.kcal, 0)
+  const i = Math.max(0, days.indexOf(today)), base = d.prof.daily_kcal, week = base * 7
+  const before = days.slice(0, i).reduce((a, x) => a + eat(x) - burn(x), 0)
+  const target = Math.round((week - before) / (7 - i))
+  return { eat, burn, base, target, i, week, netWeek: days.reduce((a, x) => a + eat(x) - burn(x), 0) }
+}
+
+function Hoy({ d, days, today, act }) {
+  const s = stats(d, days, today), e = s.eat(today), b = s.burn(today), left = s.target + b - e
+  const [q, setQ] = useState(''), [g, setG] = useState(''), [w, setW] = useState({ name: '', minutes: '', kcal: '' })
+  const food = d.foods.find(f => f.name.toLowerCase() === q.toLowerCase())
+  const addMeal = act(async () => { if (!food) return; const grams = +g || food.default_g
+    await sb.from('meal_log').insert({ day: today, food_name: food.name, grams, kcal: Math.round(food.kcal_100g * grams / 100) }); setQ(''); setG('') })
+  const addWk = act(async () => { if (!w.kcal) return; await sb.from('workouts').insert({ day: today, name: w.name, minutes: +w.minutes || null, kcal: +w.kcal }); setW({ name: '', minutes: '', kcal: '' }) })
+  const del = act((t, id) => sb.from(t).delete().eq('id', id))
+  return <><h1>Hoy</h1>
+    <div className="card"><div className={'big ' + (left < 0 ? 'bad' : 'ok')}>{left} kcal</div>
+      <div className="muted">de margen · objetivo ajustado {s.target} (base {s.base}) · comido {e} · entrenos −{b}</div></div>
+    <h2>Añadir comida</h2><div className="row"><input list="fl" placeholder="Busca un alimento" value={q} onChange={x => setQ(x.target.value)} />
+      <datalist id="fl">{d.foods.map(f => <option key={f.id} value={f.name} />)}</datalist>
+      <input type="number" placeholder={food ? food.default_g + ' g' : 'gramos'} value={g} onChange={x => setG(x.target.value)} style={{ maxWidth: 100 }} />
+      <button onClick={addMeal}>Añadir</button></div>
+    <h2>Añadir entreno</h2><div className="row"><input placeholder="Entreno" value={w.name} onChange={x => setW({ ...w, name: x.target.value })} />
+      <input type="number" placeholder="min" value={w.minutes} onChange={x => setW({ ...w, minutes: x.target.value })} style={{ maxWidth: 80 }} />
+      <input type="number" placeholder="kcal" value={w.kcal} onChange={x => setW({ ...w, kcal: x.target.value })} style={{ maxWidth: 80 }} />
+      <button onClick={addWk}>Añadir</button></div>
+    <h2>Registro de hoy</h2>
+    {d.log.filter(l => l.day === today).map(l => <div className="card row sp" key={l.id}><span>{l.food_name} · {l.grams} g · {l.kcal} kcal</span><button className="ghost" onClick={() => del('meal_log', l.id)}>Borrar</button></div>)}
+    {d.wk.filter(l => l.day === today).map(l => <div className="card row sp" key={l.id}><span>{l.name || 'Entreno'} · −{l.kcal} kcal</span><button className="ghost" onClick={() => del('workouts', l.id)}>Borrar</button></div>)}</>
+}
+
+function Semana({ d, days, today }) {
+  const s = stats(d, days, today), max = Math.max(s.base * 1.5, ...days.map(x => s.eat(x))), h = 160
+  return <><h1>Semana</h1><div className="card"><div className="bars">
+    <span className="line" style={{ bottom: s.base / max * h }} />
+    {days.map((x, i) => { const n = s.eat(x); return <div key={x}><div className={'bar' + (n > s.base ? ' over' : '')} style={{ height: n / max * h }} />{DN[i]}</div> })}</div>
+    <p className="muted">Línea discontinua = objetivo diario ({s.base} kcal)</p></div>
+    <div className="card"><div className="big">{s.netWeek}</div><div className="muted">kcal netas esta semana de {s.week} (comido − entrenos)</div>
+      <p className={s.week - s.netWeek < 0 ? 'bad' : 'ok'}>Margen semanal: {s.week - s.netWeek} kcal</p></div></>
+}
+
+function Alimentos({ d, act }) {
+  const [f, setF] = useState({ name: '', kcal_100g: '', protein: '', carbs: '', fat: '', default_g: '' })
+  const add = act(async () => { if (!f.name || !f.kcal_100g) return
+    await sb.from('foods').insert(Object.fromEntries(Object.entries(f).map(([k, v]) => [k, k === 'name' ? v : +v || 0]))); setF({ name: '', kcal_100g: '', protein: '', carbs: '', fat: '', default_g: '' }) })
+  const lbl = { name: 'Nombre', kcal_100g: 'kcal/100g', protein: 'Prot', carbs: 'HC', fat: 'Grasa', default_g: 'Ración g' }
+  return <><h1>Alimentos</h1><div className="card"><div className="row">{Object.keys(lbl).map(k =>
+    <input key={k} placeholder={lbl[k]} value={f[k]} onChange={e => setF({ ...f, [k]: e.target.value })} />)}</div><button onClick={add}>Guardar alimento</button></div>
+    {d.foods.map(x => <div className="row sp" key={x.id}><span>{x.name}</span><span className="muted">{x.kcal_100g} kcal/100g</span></div>)}</>
+}
+
+function Tuppers({ d, act }) {
+  const [r, setR] = useState({ name: '', kcal: '', ing: '' })
+  const add = act(async () => { if (!r.name) return
+    await sb.from('recipes').insert({ name: r.name, kcal_portion: +r.kcal || 0, ingredients: parseIng(r.ing) }); setR({ name: '', kcal: '', ing: '' }) })
+  const set = act((wd, id) => id ? sb.from('menu').upsert({ weekday: wd, recipe_id: +id }) : sb.from('menu').delete().eq('weekday', wd))
+  const gen = act(async () => { if (!d.recipes.length) return
+    await sb.from('menu').upsert([...Array(7)].map((_, wd) => ({ weekday: wd, recipe_id: d.recipes[Math.floor(Math.random() * d.recipes.length)].id }))) })
+  const shop = {}
+  d.menu.forEach(m => (d.recipes.find(x => x.id === m.recipe_id)?.ingredients || []).forEach(i => { const k = i.name + '|' + i.unit; shop[k] = (shop[k] || 0) + i.qty }))
+  return <><h1>Tuppers</h1><h2>Nueva receta</h2><div className="card">
+    <div className="row"><input placeholder="Nombre" value={r.name} onChange={e => setR({ ...r, name: e.target.value })} />
+      <input type="number" placeholder="kcal/ración" value={r.kcal} onChange={e => setR({ ...r, kcal: e.target.value })} style={{ maxWidth: 110 }} /></div>
+    <div className="row"><input placeholder="Ingredientes: pollo 500 g, arroz 200 g, cebolla 1 ud" value={r.ing} onChange={e => setR({ ...r, ing: e.target.value })} /></div>
+    <button onClick={add}>Guardar receta</button></div>
+    <h2>Menú semanal</h2><div className="row"><button onClick={gen}>Generar menú aleatorio</button></div>
+    {DN.map((n, wd) => <div className="row sp" key={wd}><b>{n}</b><select value={d.menu.find(m => m.weekday === wd)?.recipe_id || ''} onChange={e => set(wd, e.target.value)}>
+      <option value="">—</option>{d.recipes.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></div>)}
+    <h2>Lista de la compra</h2><div className="card">{Object.keys(shop).length ? Object.entries(shop).map(([k, q]) => { const [n, u] = k.split('|')
+      return <div className="row sp" key={k}><span>{n}</span><span>{Math.round(q * 10) / 10} {u}</span></div> }) : <span className="muted">Elige recetas en el menú y aparecerá aquí.</span>}</div></>
+}
+
+function Ajustes({ d, act }) {
+  const [p, setP] = useState({ weight_kg: '', height_cm: '', age: '', sex: 'm', activity: 1.4, weekly_goal_kg: 0, ...d.prof })
+  const n = k => +p[k] || 0, bmr = 10 * n('weight_kg') + 6.25 * n('height_cm') - 5 * n('age') + (p.sex === 'm' ? 5 : -161)
+  const kcal = Math.round(bmr * n('activity') + n('weekly_goal_kg') * 7700 / 7)
+  const save = act(async () => { const { data: { user } } = await sb.auth.getUser()
+    await sb.from('profiles').upsert({ id: user.id, weight_kg: n('weight_kg'), height_cm: n('height_cm'), age: n('age'), sex: p.sex, activity: n('activity'), weekly_goal_kg: n('weekly_goal_kg'), daily_kcal: kcal || p.daily_kcal }) })
+  const F = (k, l, t = 'number') => <div className="row"><label style={{ width: 150 }}>{l}</label><input type={t} step="any" value={p[k]} onChange={e => setP({ ...p, [k]: e.target.value })} /></div>
+  return <><h1>Ajustes</h1><div className="card">{F('weight_kg', 'Peso (kg)')}{F('height_cm', 'Altura (cm)')}{F('age', 'Edad')}
+    <div className="row"><label style={{ width: 150 }}>Sexo</label><select value={p.sex} onChange={e => setP({ ...p, sex: e.target.value })}><option value="m">Hombre</option><option value="f">Mujer</option></select></div>
+    <div className="row"><label style={{ width: 150 }}>Actividad</label><select value={p.activity} onChange={e => setP({ ...p, activity: e.target.value })}>
+      <option value="1.2">Sedentaria</option><option value="1.4">Ligera</option><option value="1.6">Moderada</option><option value="1.8">Alta</option></select></div>
+    {F('weekly_goal_kg', 'Meta semanal (kg, − = bajar)')}
+    <p>Objetivo diario calculado: <b>{kcal || d.prof.daily_kcal} kcal</b></p>
+    <div className="row"><button onClick={save}>Guardar</button><button className="ghost" onClick={() => sb.auth.signOut()}>Salir</button></div></div></>
+}
+ReactDOM.createRoot(document.getElementById('root')).render(<App />)
+</script></body></html>
