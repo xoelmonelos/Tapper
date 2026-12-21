@@ -33,6 +33,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 .menu{display:block;width:100%;text-align:left;background:var(--card);color:var(--ink);border:1px solid var(--line);border-left:5px solid var(--lid);cursor:pointer}
 .chips{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .grid img,.grid2 img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:10px;background:var(--track)}.grid button{width:100%;padding:6px;font-size:.8rem}
+.grid input[type=date]{width:100%;padding:4px;font-size:.75rem;margin:4px 0}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
@@ -85,10 +86,10 @@ function Main() {
   const anchor = tab === 'Historial' ? hist : today, days = weekDays(new Date(anchor + 'T12:00'))
   const load = useCallback(async () => {
     const q = (t, f) => f(sb.from(t).select('*')).then(r => r.data || []), wk = f => f.gte('day', days[0]).lte('day', days[6]), old = ymd(new Date(Date.now() - 120 * 864e5))
-    const [foods, log, w, recipes, menu, prof, steps, body, favs, sets, photos] = await Promise.all([
+    const [foods, log, w, recipes, menu, prof, steps, body, favs, sets, photos, routines] = await Promise.all([
       q('foods', x => x.order('name')), q('meal_log', wk), q('workouts', wk), q('recipes', x => x.order('name')), q('menu', x => x), q('profiles', x => x), q('daily_steps', wk),
-      q('body_log', x => x.gte('day', old).order('day')), q('favorites', x => x.order('name')), q('strength_sets', x => x.gte('day', old).order('day')), q('progress_photos', x => x.order('day', { ascending: false }))])
-    setD({ foods, log, wk: w, recipes, menu, steps, body, favs, sets, photos, prof: prof[0] || {} }) }, [anchor])
+      q('body_log', x => x.gte('day', old).order('day')), q('favorites', x => x.order('name')), q('strength_sets', x => x.gte('day', old).order('day')), q('progress_photos', x => x.order('day', { ascending: false })), q('routines', x => x.order('name'))])
+    setD({ foods, log, wk: w, recipes, menu, steps, body, favs, sets, photos, routines, prof: prof[0] || {} }) }, [anchor])
   useEffect(() => { setD(null); load() }, [load])
   // A las 00:00 (hora local) empieza un día nuevo: se comprueba cada 30 s y al volver a la app
   useEffect(() => { const chk = () => { const n = ymd(new Date()); setToday(t => t === n ? t : n) }
@@ -121,7 +122,7 @@ const macroGoals = (p, kcal) => { const kg = +p.weight_kg || 70, b0 = dayTarget(
 
 function stats(d, days, today) {
   const eat = day => d.log.filter(l => l.day === day).reduce((a, l) => a + +l.kcal, 0)
-  const burn = day => d.wk.filter(w => w.day === day).reduce((a, w) => a + +w.kcal, 0)
+  const burn = day => d.wk.filter(w => w.day === day).reduce((a, w) => a + +w.kcal, 0) + strengthK(d.sets.filter(x => x.day === day), d.prof.weight_kg)
   const stepsOf = day => +(d.steps.find(x => x.day === day)?.steps || 0)
   const dt = day => dayTarget(d.prof, burn(day), stepsOf(day))
   const i = Math.max(0, days.indexOf(today)), t0 = dt(today)
@@ -233,6 +234,7 @@ function Hoy({ d, days, today, act, load, hideHero }) {
     <h2>Registro de hoy</h2>
     {empty && <div className="card muted"><svg width="90" height="90" viewBox="0 0 90 90" aria-hidden="true"><circle cx="45" cy="45" r="36" fill="#ffb020"/><circle cx="45" cy="45" r="26" fill="#fff"/><circle cx="45" cy="45" r="14" fill="#f3f0ff"/><rect x="2" y="20" width="5" height="50" rx="2.5" fill="#6c4bff"/><rect x="83" y="20" width="5" height="50" rx="2.5" fill="#6c4bff"/></svg><br />Aún no has registrado nada hoy. ¡Añade tu primera comida!</div>}
     {d.log.filter(l => l.day === today).map(l => <div className="card row sp" key={l.id}><input type="checkbox" checked={!!sel[l.id]} onChange={() => setSel({ ...sel, [l.id]: !sel[l.id] })} aria-label="Marcar para plato favorito" style={{ width: 20, height: 20 }} /><span style={{ flex: 1 }}>{l.food_name} · {l.grams} g · {l.kcal} kcal<br /><small className="muted">P {+l.protein || 0} g · HC {+l.carbs || 0} g · G {+l.fat || 0} g</small></span><button className="ghost" onClick={() => del('meal_log', l.id)}>Borrar</button></div>)}
+    {(() => { const ss = d.sets.filter(x => x.day === today); return ss.length > 0 && <div className="card">Fuerza: {ss.length} series · {Math.round(ss.reduce((a, x) => a + (+x.weight_kg || 0) * x.reps, 0))} kg levantados · +{strengthK(ss, d.prof.weight_kg)} kcal (se suman solas a tu objetivo)</div> })()}
     {Object.values(sel).some(Boolean) && <div className="card row"><input placeholder="Nombre del plato (ej. Arroz con pollo)" value={fname} onChange={x => setFname(x.target.value)} /><button onClick={saveFav}>Guardar como plato favorito</button></div>}
     {d.wk.filter(l => l.day === today).map(l => <div className="card row sp" key={l.id}><span>{l.name || 'Entreno'}{l.minutes ? ` · ${l.minutes} min` : ''} · +{l.kcal} kcal quemadas</span><button className="ghost" onClick={() => del('workouts', l.id)}>Borrar</button></div>)}</>
 }
@@ -391,7 +393,7 @@ function Tuppers({ d, act }) {
     {mine.length > 0 && <><h2>Mis recetas</h2>{d.recipes.map(x => <div className="card row sp" key={x.id}><span>{x.name}</span><button className="ghost" onClick={() => del(x.id)}>Borrar</button></div>)}</>}</>
 }
 
-function Ajustes({ d, load }) {
+function Ajustes({ d, load, go }) {
   const [msg, setMsg] = useState('')
   const [p, setP] = useState({ weight_kg: '', height_cm: '', age: '', sex: 'm', goal: 'recomp', store: 'Mercadona', ...d.prof })
   const base = dayTarget(p, 0, 0), G = macroGoals(p, base), n = k => +p[k] || 0
@@ -408,7 +410,8 @@ function Ajustes({ d, load }) {
     <p>Un día sin ejercicio: <b>{base} kcal</b> · proteína <b>{G.pr} g</b> · grasas máx. <b>{G.fat} g</b> · hidratos máx. <b>{G.carbs} g</b></p>
     <p className="muted" style={{ textAlign: 'left' }}>Cada día se suman tus entrenos y tus pasos a este objetivo, y suben también tus metas de proteína, hidratos y grasas. Son cálculos orientativos y no sustituyen a un dietista.</p>
     <p className={msg.startsWith('G') ? 'ok' : 'bad'}>{msg}</p>
-    <div className="row"><button onClick={save}>Guardar</button><button className="ghost" onClick={() => sb.auth.signOut()}>Salir</button></div></div></>
+    <div className="row"><button onClick={save}>Guardar</button><button className="ghost" onClick={() => sb.auth.signOut()}>Salir</button></div></div>
+    <button className="card menu" onClick={() => go('Fuerza')}><b>Mis entrenos de fuerza</b><br /><small className="muted">Crear y editar tus entrenos (series, repeticiones y kilos)</small></button></>
 }
 const ago = n => ymd(new Date(Date.now() - n * 864e5))
 const mean = (a, k) => a.reduce((t, b) => t + +b[k], 0) / a.length
@@ -446,7 +449,7 @@ function Mas({ go }) {
 }
 
 function Progreso({ d, act, load, today }) {
-  const [f, setF] = useState({ weight_kg: '', body_fat: '', waist_cm: '' }), [msg, setMsg] = useState(''), [m, setM] = useState('weight_kg'), [urls, setUrls] = useState({}), [cmp, setCmp] = useState([])
+  const [pday, setPday] = useState(today), [f, setF] = useState({ weight_kg: '', body_fat: '', waist_cm: '' }), [msg, setMsg] = useState(''), [m, setM] = useState('weight_kg'), [urls, setUrls] = useState({}), [cmp, setCmp] = useState([])
   const LB = { weight_kg: ['Peso', 'kg'], body_fat: ['% graso', '%'], waist_cm: ['Cintura', 'cm'] }
   const save = act(async () => { const row = {}; Object.keys(LB).forEach(k => { const v = +String(f[k]).replace(',', '.'); if (v) row[k] = v }); if (!Object.keys(row).length) { setMsg('Escribe al menos un valor.'); return }
     const { data: { user } } = await sb.auth.getUser(), { error } = await sb.from('body_log').upsert({ user_id: user.id, day: today, ...row }, { onConflict: 'user_id,day' })
@@ -467,8 +470,9 @@ function Progreso({ d, act, load, today }) {
   const up = async e => { const file = e.target.files[0]; if (!file) return; setMsg('Subiendo foto…')
     try { const blob = await shrink(file, 1200), { data: { user } } = await sb.auth.getUser(), path = `${user.id}/${Date.now()}.jpg`
       const u1 = await sb.storage.from('fotos').upload(path, blob, { contentType: 'image/jpeg' }); if (u1.error) throw u1.error
-      const u2 = await sb.from('progress_photos').insert({ day: today, path }); if (u2.error) throw u2.error; setMsg('Foto guardada'); load() }
+      const u2 = await sb.from('progress_photos').insert({ day: pday, path }); if (u2.error) throw u2.error; setMsg('Foto guardada'); load() }
     catch (er) { setMsg('No se pudo subir la foto: ' + er.message + ' (¿has ejecutado el SQL nuevo?)') } e.target.value = '' }
+  const moveP = act((id, day) => sb.from('progress_photos').update({ day }).eq('id', id)), fmt = x => new Date(x + 'T12:00').toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
   const delP = act(async p => { await sb.storage.from('fotos').remove([p.path]); await sb.from('progress_photos').delete().eq('id', p.id); setCmp(c => c.filter(x => x !== p.id)) })
   useEffect(() => { const ps = d.photos.map(x => x.path); if (!ps.length) return; sb.storage.from('fotos').createSignedUrls(ps, 3600).then(({ data }) => setUrls(Object.fromEntries((data || []).map(x => [x.path, x.signedUrl])))) }, [d.photos.length])
   const pair = d.photos.filter(x => cmp.includes(x.id)).sort((a, b) => a.day.localeCompare(b.day)), Ph = x => <figure key={x.id} style={{ margin: 0 }}><img src={urls[x.path]} alt={`Foto del ${x.day}`} loading="lazy" /><figcaption className="muted">{x.day}</figcaption></figure>
@@ -481,38 +485,64 @@ function Progreso({ d, act, load, today }) {
       : <p>Cambio semanal de peso: <b>{diff > 0 ? '+' : ''}{diff.toFixed(2)} kg</b></p>}
       {tip ? <><p>{tip[0]}</p><div className="row"><button onClick={() => setAdj(Math.max(-400, Math.min(400, adj + tip[1])))}>{tip[1] > 0 ? 'Subir' : 'Bajar'} 100 kcal al día</button></div></> : diff != null && <p className="ok">Vas por buen camino, no hace falta ajustar.</p>}
       {adj !== 0 && <div className="row sp"><span className="muted">Ajuste actual por tu progreso: {adj > 0 ? '+' : ''}{adj} kcal/día</span><button className="ghost" onClick={() => setAdj(0)}>Quitar</button></div>}</div>
-    <h2>Fotos de progreso</h2><div className="card"><label className="row"><span className="muted">Haz o elige una foto (se guarda solo para ti)</span><input type="file" accept="image/*" onChange={up} /></label>
+    <h2>Fotos de progreso</h2><div className="card"><label className="row"><span className="muted">Fecha de la foto</span><input type="date" max={today} value={pday} onChange={e => e.target.value && setPday(e.target.value)} /></label>
+      <label className="row"><span className="muted">Haz o elige una foto (se guarda solo para ti)</span><input type="file" accept="image/*" onChange={up} /></label>
       {pair.length === 2 && <div className="grid2">{pair.map(Ph)}</div>}{pair.length < 2 && d.photos.length > 1 && <p className="muted" style={{ textAlign: 'left' }}>Marca dos fotos para compararlas.</p>}
-      <div className="grid">{d.photos.map(x => <div key={x.id}><img src={urls[x.path]} alt={`Foto del ${x.day}`} loading="lazy" /><label className="tick"><input type="checkbox" checked={cmp.includes(x.id)} onChange={() => setCmp(c => c.includes(x.id) ? c.filter(y => y !== x.id) : [...c.slice(-1), x.id])} />{x.day}</label>
-        <button className="ghost" onClick={() => delP(x)}>Borrar</button></div>)}</div></div></>
+      {[...new Set(d.photos.map(x => x.day))].sort().reverse().map(day => <div key={day}><h2 style={{ margin: '14px 0 4px', textTransform: 'capitalize' }}>{fmt(day)}</h2>
+        <div className="grid">{d.photos.filter(x => x.day === day).map(x => <div key={x.id}><img src={urls[x.path]} alt={`Foto del ${x.day}`} loading="lazy" />
+          <label className="tick"><input type="checkbox" checked={cmp.includes(x.id)} onChange={() => setCmp(c => c.includes(x.id) ? c.filter(y => y !== x.id) : [...c.slice(-1), x.id])} />Comparar</label>
+          <input type="date" max={today} value={x.day} onChange={e => e.target.value && moveP(x.id, e.target.value)} aria-label="Cambiar la fecha de la foto" /><button className="ghost" onClick={() => delP(x)}>Borrar</button></div>)}</div></div>)}</div></>
 }
 
 const EXS = ['Press banca', 'Sentadilla', 'Peso muerto', 'Press militar', 'Remo con barra', 'Dominadas', 'Fondos', 'Curl de bíceps', 'Extensión de tríceps', 'Prensa de piernas', 'Hip thrust', 'Zancadas', 'Jalón al pecho', 'Elevaciones laterales', 'Peso muerto rumano']
-function Fuerza({ d, act, today }) {
-  const [ex, setEx] = useState(''), [w, setW] = useState(''), [r, setR] = useState(''), [min, setMin] = useState(''), [msg, setMsg] = useState('')
-  const key = ex.trim().toLowerCase(), mine = d.sets.filter(x => x.day === today), one = x => +x.weight_kg * (1 + x.reps / 30)
-  const hist = d.sets.filter(x => x.exercise.toLowerCase() === key), lastDay = [...new Set(hist.filter(x => x.day < today).map(x => x.day))].sort().pop()
-  const byDay = {}; hist.forEach(x => { byDay[x.day] = Math.max(byDay[x.day] || 0, one(x)) }); const pts = Object.entries(byDay).map(([x, y]) => ({ x, y }))
-  const best = hist.reduce((b, x) => !b || one(x) > one(b) ? x : b, null)
+// Calorías de fuerza según el trabajo hecho (kg × repeticiones) y las series; no usa los minutos. Los ejercicios sin peso cuentan como ~65 % de tu peso corporal.
+const strengthK = (sets, bw) => { const kg = +bw || 70; return Math.round(sets.reduce((a, x) => a + .012 * (+x.weight_kg || .65 * kg) * x.reps + .05 * kg, 0)) }
+function Fuerza({ d, act, real }) {
+  const [fday, setFday] = useState(real), [ex, setEx] = useState(''), [w, setW] = useState(''), [r, setR] = useState(''), [msg, setMsg] = useState('')
+  const [rn, setRn] = useState(''), [rl, setRl] = useState([]), [rid, setRid] = useState(null), [e2, setE2] = useState({ name: '', sets: '', reps: '', weight: '' })
+  const kg = +d.prof.weight_kg || 70, key = ex.trim().toLowerCase(), mine = d.sets.filter(x => x.day === fday), one = x => +x.weight_kg * (1 + x.reps / 30), num = v => +String(v).replace(',', '.') || 0
+  const hist = d.sets.filter(x => x.exercise.toLowerCase() === key), lastDay = [...new Set(hist.filter(x => x.day < fday).map(x => x.day))].sort().pop()
+  const byDay = {}; hist.forEach(x => { byDay[x.day] = Math.max(byDay[x.day] || 0, one(x)) }); const pts = Object.entries(byDay).sort().map(([x, y]) => ({ x, y }))
+  const best = hist.reduce((b, x) => !b || one(x) > one(b) ? x : b, null), bad = m => /relation|schema cache/.test(m) ? ' (falta ejecutar el SQL nuevo)' : '', isErr = /^(No|Escribe|Pon)/.test(msg)
+  const expand = l => l.flatMap(x => [...Array(Math.max(1, +x.sets || 1))].map(() => ({ weight_kg: num(x.weight), reps: +x.reps || 1 })))
+  const vol = l => Math.round(l.reduce((a, x) => a + (+x.weight_kg || 0) * x.reps, 0)), rk = x => strengthK(expand(x.exercises), kg)
   const add = act(async () => { if (!ex.trim() || !(+r)) { setMsg('Escribe el ejercicio y las repeticiones.'); return }
-    const { error } = await sb.from('strength_sets').insert({ day: today, exercise: ex.trim(), weight_kg: +String(w).replace(',', '.') || 0, reps: Math.round(+r) })
-    setMsg(error ? 'No se pudo guardar: ' + error.message + (/relation/.test(error.message) ? ' (falta ejecutar el SQL nuevo)' : '') : 'Serie guardada') })
+    const { error } = await sb.from('strength_sets').insert({ day: fday, exercise: ex.trim(), weight_kg: num(w), reps: Math.round(+r) }); setMsg(error ? 'No se pudo guardar: ' + error.message + bad(error.message) : 'Serie guardada') })
   const del = act(id => sb.from('strength_sets').delete().eq('id', id))
-  const kc = act(async () => { const m = +min; if (!m) { setMsg('Pon los minutos de la sesión.'); return }
-    const { error } = await sb.from('workouts').insert({ day: today, name: 'Fuerza', minutes: m, kcal: Math.round(5 * (+d.prof.weight_kg || 70) * m / 60) }); setMsg(error ? 'No se pudo sumar: ' + error.message : 'Sesión sumada a tus calorías de hoy') })
-  const groups = {}; mine.forEach(x => { (groups[x.exercise] = groups[x.exercise] || []).push(x) })
-  const names = [...new Set([...d.sets.map(x => x.exercise), ...EXS])]
-  return <><Hero sub="Series, repeticiones y progresión" /><div className="card"><b>Añadir serie</b>
-    <div className="row"><input list="exl" placeholder="Ejercicio" value={ex} onChange={e => setEx(e.target.value)} /><datalist id="exl">{names.map(n => <option key={n} value={n} />)}</datalist></div>
-    <div className="row"><input type="number" step="any" inputMode="decimal" placeholder="Peso (kg)" value={w} onChange={e => setW(e.target.value)} /><input type="number" inputMode="numeric" placeholder="Repeticiones" value={r} onChange={e => setR(e.target.value)} /></div>
-    {ex && lastDay && <p className="muted" style={{ textAlign: 'left' }}>Última vez ({lastDay}): {hist.filter(x => x.day === lastDay).map(x => `${x.weight_kg} kg × ${x.reps}`).join(' · ')}</p>}
-    {best && <p className="muted" style={{ textAlign: 'left' }}>Mejor serie: {best.weight_kg} kg × {best.reps} (1RM estimado ≈ {Math.round(one(best))} kg)</p>}
-    <div className="row"><button onClick={add}>Añadir serie</button></div>{msg && <p className={msg.startsWith('No') || msg.startsWith('Escribe') || msg.startsWith('Pon') ? 'bad' : 'ok'}>{msg}</p>}</div>
-    {ex && pts.length > 1 && <div className="card"><b>Progresión de {ex} (1RM estimado)</b><Chart pts={pts} unit="kg" /></div>}
-    <h2>Sesión de hoy</h2>{!mine.length && <p className="muted">Aún no has registrado series hoy.</p>}
+  const addLine = () => { if (!e2.name.trim() || !(+e2.reps)) { setMsg('Escribe el ejercicio y las repeticiones.'); return } setRl([...rl, { name: e2.name.trim(), sets: Math.round(+e2.sets) || 3, reps: Math.round(+e2.reps), weight: num(e2.weight) }]); setE2({ name: '', sets: '', reps: '', weight: '' }); setMsg('') }
+  const saveR = act(async () => { if (!rn.trim() || !rl.length) { setMsg('Pon un nombre y añade al menos un ejercicio.'); return }
+    const row = { name: rn.trim(), exercises: rl }, { error } = rid ? await sb.from('routines').update(row).eq('id', rid) : await sb.from('routines').insert(row)
+    if (error) setMsg('No se pudo guardar el entreno: ' + error.message + bad(error.message)); else { setMsg('Entreno guardado'); setRn(''); setRl([]); setRid(null) } })
+  const runR = act(async x => { const rows = x.exercises.flatMap(e => [...Array(e.sets)].map(() => ({ day: fday, exercise: e.name, weight_kg: e.weight, reps: e.reps })))
+    const { error } = await sb.from('strength_sets').insert(rows); setMsg(error ? 'No se pudo registrar: ' + error.message + bad(error.message) : `Entreno "${x.name}" registrado el ${fday}`) })
+  const delR = act(id => sb.from('routines').delete().eq('id', id)), editR = x => { setRid(x.id); setRn(x.name); setRl(x.exercises); setMsg('Editando: cambia lo que quieras y pulsa Guardar entreno.') }
+  const groups = {}; mine.forEach(x => { (groups[x.exercise] = groups[x.exercise] || []).push(x) }); const names = [...new Set([...d.sets.map(x => x.exercise), ...EXS])]
+  const F = (k, ph, st) => <input type="number" step="any" inputMode="decimal" placeholder={ph} aria-label={ph} value={e2[k]} onChange={e => setE2({ ...e2, [k]: e.target.value })} style={st} />
+  return <><Hero sub="Tus entrenos, series y progresión" /><datalist id="exl">{names.map(n => <option key={n} value={n} />)}</datalist>
+    <div className="card"><div className="row"><label>Día del entreno</label><input type="date" max={real} value={fday} onChange={e => e.target.value && setFday(e.target.value)} /></div>
+      <p style={{ margin: '6px 0 0' }}>{mine.length} series · {vol(mine)} kg levantados · <b>≈ {strengthK(mine, kg)} kcal</b></p>
+      <p className="muted" style={{ textAlign: 'left' }}>Las calorías se calculan con los kilos, series y repeticiones, y se suman solas al objetivo de ese día (sin usar los minutos). Es una estimación conservadora.</p></div>
+    {msg && <p className={isErr ? 'bad' : 'ok'} role="status">{msg}</p>}
+    <h2>Mis entrenos</h2>
+    {d.routines.map(x => <div className="card" key={x.id}><b>{x.name}</b> · ≈ {rk(x)} kcal
+      <div className="muted" style={{ textAlign: 'left' }}>{x.exercises.map(e => `${e.name} ${e.sets}×${e.reps}${e.weight ? ' @ ' + e.weight + ' kg' : ''}`).join(' · ')}</div>
+      <div className="row"><button onClick={() => runR(x)}>Registrar en {fday === real ? 'hoy' : fday}</button><button className="ghost" onClick={() => editR(x)}>Editar</button><button className="ghost" onClick={() => delR(x.id)}>Borrar</button></div></div>)}
+    {!d.routines.length && <p className="muted">Crea tu primer entreno abajo (por ejemplo "Pecho y tríceps") y regístralo cada día que lo hagas.</p>}
+    <div className="card"><b>{rid ? 'Editar entreno' : 'Crear entreno'}</b>
+      <div className="row"><input placeholder="Nombre (ej. Pecho y tríceps)" value={rn} onChange={e => setRn(e.target.value)} /></div>
+      {rl.map((x, i) => <div className="row sp" key={i}><span>{x.name} · {x.sets}×{x.reps}{x.weight ? ` @ ${x.weight} kg` : ''}</span><button className="ghost" onClick={() => setRl(rl.filter((_, j) => j !== i))}>Quitar</button></div>)}
+      <div className="row"><input list="exl" placeholder="Ejercicio" value={e2.name} onChange={e => setE2({ ...e2, name: e.target.value })} /></div>
+      <div className="row">{F('sets', 'Series')}{F('reps', 'Reps')}{F('weight', 'Kg')}</div>
+      <div className="row"><button className="ghost" onClick={addLine}>Añadir ejercicio</button><button onClick={saveR}>Guardar entreno</button>{rid && <button className="ghost" onClick={() => { setRid(null); setRn(''); setRl([]); setMsg('') }}>Cancelar</button>}</div></div>
+    <h2>Series del día</h2>{!mine.length && <p className="muted">Aún no hay series este día.</p>}
     {Object.entries(groups).map(([e, a]) => <div className="card" key={e}><b>{e}</b>{a.map((x, i) => <div className="row sp" key={x.id}><span>Serie {i + 1}: {x.weight_kg} kg × {x.reps}</span><button className="ghost" onClick={() => del(x.id)}>Borrar</button></div>)}</div>)}
-    {mine.length > 0 && <div className="card"><div className="row"><input type="number" inputMode="numeric" placeholder="Minutos de la sesión" value={min} onChange={e => setMin(e.target.value)} /><button className="ghost" onClick={kc}>Sumar a mis calorías</button></div>
-      <p className="muted" style={{ textAlign: 'left' }}>Estimación según tu peso. Sube el objetivo de hoy y también tus metas de macros.</p></div>}</>
+    <div className="card"><b>Añadir una serie suelta</b>
+      <div className="row"><input list="exl" placeholder="Ejercicio" value={ex} onChange={e => setEx(e.target.value)} /></div>
+      <div className="row"><input type="number" step="any" inputMode="decimal" placeholder="Peso (kg)" value={w} onChange={e => setW(e.target.value)} /><input type="number" inputMode="numeric" placeholder="Repeticiones" value={r} onChange={e => setR(e.target.value)} /></div>
+      {ex && lastDay && <p className="muted" style={{ textAlign: 'left' }}>Última vez ({lastDay}): {hist.filter(x => x.day === lastDay).map(x => `${x.weight_kg} kg × ${x.reps}`).join(' · ')}</p>}
+      {best && <p className="muted" style={{ textAlign: 'left' }}>Mejor serie: {best.weight_kg} kg × {best.reps} (1RM estimado ≈ {Math.round(one(best))} kg)</p>}
+      <div className="row"><button onClick={add}>Añadir serie</button></div></div>
+    {ex && pts.length > 1 && <div className="card"><b>Progresión de {ex} (1RM estimado)</b><Chart pts={pts} unit="kg" /></div>}</>
 }
 
 ReactDOM.createRoot(document.getElementById('root')).render(<App />)
