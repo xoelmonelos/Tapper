@@ -178,21 +178,32 @@ function OFF({ load, onSaved }) {
 const GM = 'https://generativelanguage.googleapis.com/v1beta/'
 const ls = { get: k => { try { return localStorage.getItem(k) || '' } catch { return '' } }, set: (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k) } catch { } } }
 const SYS = `Eres un nutricionista. El usuario te cuenta en español lo que ha comido. Responde SOLO con un JSON válido, sin markdown ni texto extra, con esta forma: {"items":[{"nombre":"texto","gramos":numero,"kcal":numero,"proteina":numero,"hidratos":numero,"grasas":numero}]}. Una entrada por alimento. Si no da cantidad, estima una ración habitual y pon los gramos estimados. Los valores nutricionales son del TOTAL de esa cantidad (no por 100 g). Usa valores típicos de tablas nutricionales. No añadas alimentos que no se mencionen.`
-const pickModel = list => { const ok = list.filter(m => (m.supportedGenerationMethods || []).includes('generateContent') && /flash/.test(m.name) && !/lite|image|tts|live|audio|embed|robot|computer|vision|exp/.test(m.name)).map(m => m.name.replace('models/', ''))
-  const ver = n => +(n.match(/gemini-(\d+(?:\.\d+)?)/) || [0, 0])[1]; ok.sort((a, b) => ver(b) - ver(a) || (/preview/.test(a) - /preview/.test(b))); return ok[0] }
+// Lista de modelos válidos, de más a menos fiable: primero los estables (no "preview"), luego los de vista previa, y al final los "lite".
+const modelList = list => { const ver = n => +(n.match(/gemini-(\d+(?:\.\d+)?)/) || [0, 0])[1]
+  const ok = list.filter(m => (m.supportedGenerationMethods || []).includes('generateContent') && /flash/.test(m.name) && !/image|tts|live|audio|embed|robot|computer|vision|exp/.test(m.name)).map(m => m.name.replace('models/', ''))
+  const rank = n => (/lite/.test(n) ? 2 : 0) + (/preview/.test(n) ? 1 : 0); return ok.sort((a, b) => rank(a) - rank(b) || ver(b) - ver(a)) }
+const sleep = ms => new Promise(r => setTimeout(r, ms))
 async function geminiAsk(text, key) {
   const hdr = { 'Content-Type': 'application/json', 'x-goog-api-key': key }
-  const find = async () => { const r = await fetch(GM + 'models?pageSize=200', { headers: hdr }); if (!r.ok) throw { st: r.status }; const m = pickModel((await r.json()).models || []); if (!m) throw { st: 404 }; ls.set('tapper_gm', m); return m }
+  const find = async () => { const r = await fetch(GM + 'models?pageSize=200', { headers: hdr }); if (!r.ok) throw { st: r.status }; const l = modelList((await r.json()).models || []); if (!l.length) throw { st: 404 }; ls.set('tapper_gm2', JSON.stringify(l)); return l }
   const call = m => fetch(GM + `models/${m}:generateContent`, { method: 'POST', headers: hdr, body: JSON.stringify({ systemInstruction: { parts: [{ text: SYS }] }, contents: [{ role: 'user', parts: [{ text }] }], generationConfig: { temperature: .2 } }) })
-  let model = ls.get('tapper_gm') || await find(), r = await call(model)
-  if (r.status === 404) { ls.set('tapper_gm', ''); model = await find(); r = await call(model) }
-  if (!r.ok) throw { st: r.status }
+  let cands = []; try { cands = JSON.parse(ls.get('tapper_gm2') || '[]') } catch { } if (!Array.isArray(cands) || !cands.length) cands = await find()
+  let last = { st: 503 }, fresh = false
+  for (let i = 0; i < Math.min(cands.length, 4); i++) {
+    for (let t = 0; t < 2; t++) { const r = await call(cands[i]); if (r.ok) return await readAI(r); last = { st: r.status }
+      if (r.status === 404 && !fresh) { fresh = true; cands = await find(); i = -1; break }       // lista caducada: se vuelve a pedir
+      if (r.status === 400 || r.status === 401 || r.status === 403) throw last                    // problema con la clave: no tiene sentido reintentar
+      if (r.status === 429) break                                                                  // cuota de ese modelo: se prueba con otro
+      if (r.status >= 500 && t === 0) await sleep(1500) } }                                        // saturado: se reintenta una vez y luego se cambia de modelo
+  throw last
+}
+async function readAI(r) {
   const j = await r.json(), out = ((j.candidates || [])[0]?.content?.parts || []).map(q => q.text || '').join(''), a = out.indexOf('{'), b = out.lastIndexOf('}')
   const data = JSON.parse(out.slice(a, b + 1)), n = v => String(Math.round((+v || 0) * 10) / 10)
   return (data.items || []).map(x => ({ name: String(x.nombre || 'Alimento'), g: n(x.gramos), kcal: n(x.kcal), p: n(x.proteina), c: n(x.hidratos), f: n(x.grasas) }))
 }
 const aiErr = e => e && e.st === 400 ? 'Google no acepta la clave o la petición. Revisa que la clave esté bien copiada.' : e && e.st === 403 ? 'Google ha rechazado la clave (¿está restringida o sin permiso?).' : e && e.st === 429 ? 'Has llegado al límite gratuito por ahora. Espera unos minutos y vuelve a probar.'
-  : e && e.st >= 500 ? 'Gemini está saturado. Prueba otra vez en un momento.' : e && e.name === 'SyntaxError' ? 'No he entendido la respuesta de la IA. Prueba a escribirlo de otra forma.' : e instanceof TypeError ? 'No se pudo conectar con Gemini. ¿Tienes internet?' : 'No se pudo calcular' + (e && e.st ? ` (error ${e.st})` : '') + '.'
+  : e && e.st >= 500 ? 'Los servidores de Gemini están saturados ahora mismo (es cosa de Google, no de tu clave ni de tu suscripción). He probado varios modelos. Vuelve a intentarlo en unos minutos.' : e && e.name === 'SyntaxError' ? 'No he entendido la respuesta de la IA. Prueba a escribirlo de otra forma.' : e instanceof TypeError ? 'No se pudo conectar con Gemini. ¿Tienes internet?' : 'No se pudo calcular' + (e && e.st ? ` (error ${e.st})` : '') + '.'
 function AIFood({ today, act }) {
   const [key, setKey] = useState(ls.get('tapper_gk')), [kin, setKin] = useState(''), [txt, setTxt] = useState(''), [items, setItems] = useState([]), [msg, setMsg] = useState(''), [busy, setBusy] = useState(false), [rec, setRec] = useState(null)
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition, tot = k => Math.round(items.reduce((a, x) => a + (+x[k] || 0), 0) * 10) / 10
@@ -207,7 +218,7 @@ function AIFood({ today, act }) {
     <div className="row"><input type="password" placeholder="Pega aquí tu clave" value={kin} onChange={e => setKin(e.target.value)} autoComplete="off" /><button onClick={() => { const k = kin.trim(); if (k) { ls.set('tapper_gk', k); setKey(k) } }}>Guardar clave</button></div>
     <p className="muted" style={{ textAlign: 'left' }}>La clave se guarda solo en este dispositivo. Lo que escribas se envía a Google; según sus condiciones, en el plan gratuito pueden usarlo para mejorar sus productos.</p></div>
   return <div className="card"><div className="row"><textarea rows="2" placeholder="Ej: 100 g de filete con una patata cocida y un yogur" value={txt} onChange={e => setTxt(e.target.value)} style={{ flex: 1, minWidth: 200, font: 'inherit', padding: 10, borderRadius: 10, border: '1px solid var(--line)', background: 'var(--card)', color: 'var(--ink)' }} aria-label="Lo que has comido" /></div>
-    <div className="row"><button onClick={run} disabled={busy}>{busy ? 'Calculando…' : 'Calcular con IA'}</button>{SR && <button className="ghost" onClick={dictar}>{rec ? 'Parar' : 'Dictar'}</button>}<button className="ghost" onClick={() => { ls.set('tapper_gk', ''); ls.set('tapper_gm', ''); setKey('') }}>Cambiar clave</button></div>
+    <div className="row"><button onClick={run} disabled={busy}>{busy ? 'Calculando…' : 'Calcular con IA'}</button>{SR && <button className="ghost" onClick={dictar}>{rec ? 'Parar' : 'Dictar'}</button>}<button className="ghost" onClick={() => { ls.set('tapper_gk', ''); ls.set('tapper_gm2', ''); setKey('') }}>Cambiar clave</button></div>
     {msg && <p className={/^(No|Google|Has|Gemini)/.test(msg) ? 'bad' : 'muted'} style={{ textAlign: 'left' }} role="status">{msg}</p>}
     {items.map((x, i) => <div key={i} style={{ margin: '8px 0' }}><div className="row sp" style={{ margin: 0 }}><input value={x.name} onChange={e => up(i, 'name', e.target.value)} aria-label="Nombre" /><button className="ghost" onClick={() => setItems(items.filter((_, j) => j !== i))} aria-label="Quitar">×</button></div>
       <div className="ai5">{N(i, 'g', 'g')}{N(i, 'kcal', 'kcal')}{N(i, 'p', 'Prot')}{N(i, 'c', 'HC')}{N(i, 'f', 'Gras')}</div></div>)}
