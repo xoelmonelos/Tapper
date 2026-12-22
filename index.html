@@ -36,6 +36,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 .grid input[type=date]{width:100%;padding:4px;font-size:.75rem;margin:4px 0}
 .chip{display:inline-flex;align-items:center;gap:4px;background:var(--track);border-radius:20px;padding:2px 4px 2px 12px}.chip button{padding:2px 9px;border-radius:50%}
 details.ex{border-top:1px solid var(--line);padding:8px 0}details.ex summary{cursor:pointer}
+.ai5{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin-top:4px}.ai5 input{padding:6px;min-width:0}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
@@ -173,6 +174,47 @@ function OFF({ load, onSaved }) {
     <p className="muted" style={{ textAlign: 'left' }}>Datos de Open Food Facts, una base colaborativa: revisa las calorías con la etiqueta.</p></div>
 }
 
+// ---- IA gratuita (Gemini): escribes o dictas lo que has comido y calcula kcal y macros. La clave se guarda solo en este dispositivo. ----
+const GM = 'https://generativelanguage.googleapis.com/v1beta/'
+const ls = { get: k => { try { return localStorage.getItem(k) || '' } catch { return '' } }, set: (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k) } catch { } } }
+const SYS = `Eres un nutricionista. El usuario te cuenta en español lo que ha comido. Responde SOLO con un JSON válido, sin markdown ni texto extra, con esta forma: {"items":[{"nombre":"texto","gramos":numero,"kcal":numero,"proteina":numero,"hidratos":numero,"grasas":numero}]}. Una entrada por alimento. Si no da cantidad, estima una ración habitual y pon los gramos estimados. Los valores nutricionales son del TOTAL de esa cantidad (no por 100 g). Usa valores típicos de tablas nutricionales. No añadas alimentos que no se mencionen.`
+const pickModel = list => { const ok = list.filter(m => (m.supportedGenerationMethods || []).includes('generateContent') && /flash/.test(m.name) && !/lite|image|tts|live|audio|embed|robot|computer|vision|exp/.test(m.name)).map(m => m.name.replace('models/', ''))
+  const ver = n => +(n.match(/gemini-(\d+(?:\.\d+)?)/) || [0, 0])[1]; ok.sort((a, b) => ver(b) - ver(a) || (/preview/.test(a) - /preview/.test(b))); return ok[0] }
+async function geminiAsk(text, key) {
+  const hdr = { 'Content-Type': 'application/json', 'x-goog-api-key': key }
+  const find = async () => { const r = await fetch(GM + 'models?pageSize=200', { headers: hdr }); if (!r.ok) throw { st: r.status }; const m = pickModel((await r.json()).models || []); if (!m) throw { st: 404 }; ls.set('tapper_gm', m); return m }
+  const call = m => fetch(GM + `models/${m}:generateContent`, { method: 'POST', headers: hdr, body: JSON.stringify({ systemInstruction: { parts: [{ text: SYS }] }, contents: [{ role: 'user', parts: [{ text }] }], generationConfig: { temperature: .2 } }) })
+  let model = ls.get('tapper_gm') || await find(), r = await call(model)
+  if (r.status === 404) { ls.set('tapper_gm', ''); model = await find(); r = await call(model) }
+  if (!r.ok) throw { st: r.status }
+  const j = await r.json(), out = ((j.candidates || [])[0]?.content?.parts || []).map(q => q.text || '').join(''), a = out.indexOf('{'), b = out.lastIndexOf('}')
+  const data = JSON.parse(out.slice(a, b + 1)), n = v => String(Math.round((+v || 0) * 10) / 10)
+  return (data.items || []).map(x => ({ name: String(x.nombre || 'Alimento'), g: n(x.gramos), kcal: n(x.kcal), p: n(x.proteina), c: n(x.hidratos), f: n(x.grasas) }))
+}
+const aiErr = e => e && e.st === 400 ? 'Google no acepta la clave o la petición. Revisa que la clave esté bien copiada.' : e && e.st === 403 ? 'Google ha rechazado la clave (¿está restringida o sin permiso?).' : e && e.st === 429 ? 'Has llegado al límite gratuito por ahora. Espera unos minutos y vuelve a probar.'
+  : e && e.st >= 500 ? 'Gemini está saturado. Prueba otra vez en un momento.' : e && e.name === 'SyntaxError' ? 'No he entendido la respuesta de la IA. Prueba a escribirlo de otra forma.' : e instanceof TypeError ? 'No se pudo conectar con Gemini. ¿Tienes internet?' : 'No se pudo calcular' + (e && e.st ? ` (error ${e.st})` : '') + '.'
+function AIFood({ today, act }) {
+  const [key, setKey] = useState(ls.get('tapper_gk')), [kin, setKin] = useState(''), [txt, setTxt] = useState(''), [items, setItems] = useState([]), [msg, setMsg] = useState(''), [busy, setBusy] = useState(false), [rec, setRec] = useState(null)
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition, tot = k => Math.round(items.reduce((a, x) => a + (+x[k] || 0), 0) * 10) / 10
+  const dictar = () => { if (rec) { rec.stop(); return } const r = new SR(); r.lang = 'es-ES'; r.interimResults = false; r.onresult = e => setTxt(t => (t + ' ' + e.results[0][0].transcript).trim()); r.onend = () => setRec(null); r.onerror = () => setRec(null); setRec(r); r.start() }
+  const run = async () => { if (!txt.trim() || busy) return; setBusy(true); setMsg('Calculando…'); setItems([])
+    try { const l = await geminiAsk(txt, key); setItems(l); setMsg(l.length ? 'Revisa los valores (puedes corregirlos) y pulsa Registrar.' : 'No he encontrado alimentos en ese texto.') } catch (e) { setMsg(aiErr(e)) } setBusy(false) }
+  const save = act(async () => { const rows = items.filter(x => +x.kcal).map(x => ({ day: today, food_name: x.name + ' (IA)', grams: +x.g || 0, kcal: Math.round(+x.kcal), protein: +x.p || 0, carbs: +x.c || 0, fat: +x.f || 0 })); if (!rows.length) return
+    const { error } = await sb.from('meal_log').insert(rows); if (error) setMsg('No se pudo registrar: ' + error.message); else { setMsg(`Registrado: ${rows.length} alimentos · ${Math.round(tot('kcal'))} kcal`); setItems([]); setTxt('') } })
+  const up = (i, k, v) => setItems(items.map((x, j) => j === i ? { ...x, [k]: v } : x)), N = (i, k, ph) => <input type="number" step="any" inputMode="decimal" aria-label={ph} placeholder={ph} value={items[i][k]} onChange={e => up(i, k, e.target.value)} />
+  if (!key) return <div className="card"><p style={{ marginTop: 0 }}>Para usar la IA gratis necesitas una clave de Gemini (se crea en un minuto):</p>
+    <ol style={{ margin: '0 0 8px', paddingLeft: 20 }}><li>Abre <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> e inicia sesión con tu cuenta de Google.</li><li>Pulsa "Create API key" y copia la clave.</li><li>Pégala aquí.</li></ol>
+    <div className="row"><input type="password" placeholder="Pega aquí tu clave" value={kin} onChange={e => setKin(e.target.value)} autoComplete="off" /><button onClick={() => { const k = kin.trim(); if (k) { ls.set('tapper_gk', k); setKey(k) } }}>Guardar clave</button></div>
+    <p className="muted" style={{ textAlign: 'left' }}>La clave se guarda solo en este dispositivo. Lo que escribas se envía a Google; según sus condiciones, en el plan gratuito pueden usarlo para mejorar sus productos.</p></div>
+  return <div className="card"><div className="row"><textarea rows="2" placeholder="Ej: 100 g de filete con una patata cocida y un yogur" value={txt} onChange={e => setTxt(e.target.value)} style={{ flex: 1, minWidth: 200, font: 'inherit', padding: 10, borderRadius: 10, border: '1px solid var(--line)', background: 'var(--card)', color: 'var(--ink)' }} aria-label="Lo que has comido" /></div>
+    <div className="row"><button onClick={run} disabled={busy}>{busy ? 'Calculando…' : 'Calcular con IA'}</button>{SR && <button className="ghost" onClick={dictar}>{rec ? 'Parar' : 'Dictar'}</button>}<button className="ghost" onClick={() => { ls.set('tapper_gk', ''); ls.set('tapper_gm', ''); setKey('') }}>Cambiar clave</button></div>
+    {msg && <p className={/^(No|Google|Has|Gemini)/.test(msg) ? 'bad' : 'muted'} style={{ textAlign: 'left' }} role="status">{msg}</p>}
+    {items.map((x, i) => <div key={i} style={{ margin: '8px 0' }}><div className="row sp" style={{ margin: 0 }}><input value={x.name} onChange={e => up(i, 'name', e.target.value)} aria-label="Nombre" /><button className="ghost" onClick={() => setItems(items.filter((_, j) => j !== i))} aria-label="Quitar">×</button></div>
+      <div className="ai5">{N(i, 'g', 'g')}{N(i, 'kcal', 'kcal')}{N(i, 'p', 'Prot')}{N(i, 'c', 'HC')}{N(i, 'f', 'Gras')}</div></div>)}
+    {items.length > 0 && <><p><b>Total: {Math.round(tot('kcal'))} kcal</b> · P {tot('p')} g · HC {tot('c')} g · G {tot('f')} g</p><div className="row"><button onClick={save}>Registrar en mi día</button></div></>}
+    <p className="muted" style={{ textAlign: 'left' }}>Son estimaciones de la IA: corrígelas si sabes el dato exacto. Gratis con tu clave de Gemini, dentro de sus límites diarios.</p></div>
+}
+
 const MBar = ({ l, v, g, kind, u = 'g' }) => { const over = kind === 'max' && v > g, ok = kind === 'min' && v >= g
   return <div style={{ margin: '10px 0' }}><div className="row sp" style={{ margin: 0 }}><span>{l}</span><span className={over ? 'bad' : ok ? 'ok' : ''}>{Math.round(v)} / {g} {u}</span></div>
     <div className="meter"><i className={over ? 'over' : ok ? 'good' : ''} style={{ width: Math.min(100, v / Math.max(1, g) * 100) + '%' }} /></div></div> }
@@ -216,6 +258,7 @@ function Hoy({ d, days, today, act, load, hideHero }) {
       <MBar l="Calorías" v={e} g={s.target} kind="max" u="kcal" /><MBar l="Proteína (meta)" v={M.p} g={G.pr} kind="min" /><MBar l="Hidratos (máx.)" v={M.c} g={G.carbs} kind="max" /><MBar l="Grasas (máx.)" v={M.f} g={G.fat} kind="max" />
       {al.map((t, i) => <p key={i} className="bad" style={{ margin: '4px 0' }}>{t}</p>)}</div>
     {msg && <p className="muted" role="status">{msg}</p>}
+    <h2>Escribe lo que has comido</h2><AIFood today={today} act={act} />
     <h2>Pasos de hoy</h2><div className="row"><input type="number" placeholder="Pasos (ej. 9000)" value={steps} onChange={x => setSteps(x.target.value)} /><button onClick={saveSteps}>Guardar pasos</button></div>
     <p className="muted" style={{ textAlign: 'left' }}>Cuentan los pasos a partir de 3000 (los básicos ya están en tu base). Mira tus pasos en el móvil y escríbelos aquí.</p>
     <h2>Platos favoritos</h2>
